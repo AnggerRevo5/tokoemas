@@ -95,7 +95,40 @@ func TabelKas(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error)
 	}
 	defer rows.Close()
 
+	// saldo awal = semua transaksi sebelum tanggal "dari" (lokasi yang sama), agar saldo akhir sama dengan saldo kas sebenarnya
+	qa := `SELECT IFNULL(SUM(IF(direction='in',amount,-amount)),0) FROM cash_transactions WHERE is_void = FALSE AND transaction_date < ?`
+	aa := []interface{}{dari}
+	if loc != "" {
+		qa += " AND location_id = ?"
+		aa = append(aa, loc)
+	}
+	var awal float64
+	if err := db.QueryRow(qa, aa...).Scan(&awal); err != nil {
+		return t, err
+	}
+
+	// kas cabang: sisa saldo penutupan hari sebelumnya jadi baris pertama (saldo awal) dan ikut dihitung di total
+	var namaCabang string
+	perCabang := false
+	if loc != "" {
+		var tipe string
+		if err := db.QueryRow("SELECT name, type FROM locations WHERE id = ?", loc).Scan(&namaCabang, &tipe); err == nil && tipe == "cabang" {
+			perCabang = true
+		}
+	}
+
 	var masuk, keluar float64
+	if perCabang {
+		var m, k interface{}
+		if awal >= 0 {
+			m = awal
+			masuk += awal
+		} else {
+			k = -awal
+			keluar += -awal
+		}
+		t.Baris = append(t.Baris, []interface{}{dari, namaCabang, "SALDO AWAL (sisa saldo hari sebelumnya)", m, k, "", ""})
+	}
 	for rows.Next() {
 		var tgl time.Time
 		var lok, arah, kat, note, user string
@@ -113,16 +146,15 @@ func TabelKas(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error)
 		}
 		t.Baris = append(t.Baris, []interface{}{fmtTgl(tgl), lok, labelK(kat), m, k, note, user})
 	}
-	// saldo awal = semua transaksi sebelum tanggal "dari" (lokasi yang sama), agar saldo akhir sama dengan saldo kas sebenarnya
-	qa := `SELECT IFNULL(SUM(IF(direction='in',amount,-amount)),0) FROM cash_transactions WHERE is_void = FALSE AND transaction_date < ?`
-	aa := []interface{}{dari}
-	if loc != "" {
-		qa += " AND location_id = ?"
-		aa = append(aa, loc)
-	}
-	var awal float64
-	if err := db.QueryRow(qa, aa...).Scan(&awal); err != nil {
-		return t, err
+	if perCabang {
+		// total = debit (masuk) dan kredit (keluar); sisa saldo = debit - kredit, itu juga saldo akhir yang jadi saldo awal hari berikutnya
+		t.Baris = append(t.Baris,
+			[]interface{}{"TOTAL (debit / kredit)", "", "", masuk, keluar, "", ""},
+			[]interface{}{"SISA SALDO (debit dikurangi kredit)", "", "", masuk - keluar, nil, "", ""},
+			[]interface{}{"SALDO AKHIR (jadi saldo awal hari berikutnya)", "", "", masuk - keluar, nil, "", ""},
+		)
+		t.Tebal = []int{len(t.Baris) - 3, len(t.Baris) - 2, len(t.Baris) - 1}
+		return t, nil
 	}
 	t.Baris = append(t.Baris,
 		[]interface{}{"TOTAL", "", "", masuk, keluar, "", ""},
