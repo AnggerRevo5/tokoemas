@@ -230,7 +230,7 @@ export default function Barang({ me, onUbah }) {
       <FormBarangMasuk
         me={me}
         isCabang={isCabang}
-        locations={locations}
+        locations={me.role === 'owner' ? locations.filter((l) => l.type === 'back_office') : locations}
         onMulai={resetPesan}
         onSukses={({ message, lokasiId, status: statusBaru }) => {
           setBakiF('')

@@ -71,7 +71,19 @@ func resolveLocation(c *gin.Context, db *sql.DB, requested int) (int, string, bo
 	id := requested
 	if cl.Role == "cabang" {
 		id = cl.LocationID
-	} else if cl.Role != "super_admin" && cl.Role != "owner" {
+	} else if cl.Role == "owner" {
+		// owner hanya mengatur kas dan stok back office, tidak bisa menginput atas nama cabang lain
+		boID, err := services.IDBackOffice(db)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "lokasi back office tidak ditemukan"})
+			return 0, "", false
+		}
+		if requested != 0 && requested != boID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "owner hanya bisa mengatur kas dan stok back office"})
+			return 0, "", false
+		}
+		id = boID
+	} else if cl.Role != "super_admin" {
 		c.JSON(http.StatusForbidden, gin.H{"error": "tidak punya akses"})
 		return 0, "", false
 	}

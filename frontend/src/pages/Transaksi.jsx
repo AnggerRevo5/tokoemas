@@ -33,7 +33,12 @@ export default function Transaksi({ jenis, me, hanyaRiwayat = false }) {
       .then((d) => {
         setLocations(d)
         // pilih lokasi pertama bila lokasi awal tidak ada
-        setLocId((lama) => (d.some((l) => l.id === Number(lama)) || d.length === 0 ? lama : d[0].id))
+        setLocId((lama) => {
+          // owner menginput kas hanya di back office; halaman riwayat tetap bebas memilih lokasi
+          const bo = d.find((l) => l.type === 'back_office')
+          if (me.role === 'owner' && !hanyaRiwayat && bo) return bo.id
+          return d.some((l) => l.id === Number(lama)) || d.length === 0 ? lama : d[0].id
+        })
       })
       .catch((e) => setError(e.message))
   }, [])
@@ -121,7 +126,7 @@ export default function Transaksi({ jenis, me, hanyaRiwayat = false }) {
       {!hanyaRiwayat && <FormTransaksi
         jenis={jenis}
         me={me}
-        locations={locations}
+        locations={me.role === 'owner' ? locations.filter((l) => l.type === 'back_office') : locations}
         locId={locId}
         onLocId={setLocId}
         onMulai={() => {
