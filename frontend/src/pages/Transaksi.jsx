@@ -138,16 +138,6 @@ export default function Transaksi({ jenis, me, hanyaRiwayat = false }) {
       <div className="card" style={{ marginTop: hanyaRiwayat ? 0 : 16 }}>
         <h3>Riwayat{lokasi ? ` - ${lokasi.name}` : ''}</h3>
 
-        {hanyaRiwayat && me.role !== 'cabang' && (
-          <div className="form-grid" style={{ marginBottom: 12 }}>
-            <div>
-              <label>Lokasi</label>
-              <select value={locId} onChange={(e) => { setLocId(Number(e.target.value)); setLimit(200) }}>
-                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </div>
-          </div>
-        )}
 
         {isKas && (
           <FilterKas
@@ -155,6 +145,7 @@ export default function Transaksi({ jenis, me, hanyaRiwayat = false }) {
             onUbah={ubahFilter}
             onReset={() => { setFilter(FILTER_KAS_KOSONG); setLimit(200) }}
             ringkas={ringkas}
+            lokasi={hanyaRiwayat && me.role !== 'cabang' ? { daftar: locations, nilai: locId, onUbah: (v) => { setLocId(Number(v)); setLimit(200) } } : undefined}
           />
         )}
 

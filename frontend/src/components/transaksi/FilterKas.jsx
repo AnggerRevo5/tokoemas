@@ -31,7 +31,7 @@ const PERIODE = [
 
 // Panel filter riwayat kas (terpisah dari form input kas) beserta ringkasan total hasil filter.
 // filter: nilai saat ini; onUbah(sebagian): ubah sebagian filter; onReset(); ringkas = { masuk, keluar }.
-export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
+export default function FilterKas({ filter, onUbah, onReset, ringkas, lokasi }) {
   const [cari, setCari] = useState(filter.q)
   const [bukaFilter, setBukaFilter] = useState(false)
 
@@ -76,6 +76,14 @@ export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
 
       <div hidden={!bukaFilter} style={{ marginTop: 12 }}>
       <div className="form-grid">
+        {lokasi && (
+          <div>
+            <label>Lokasi</label>
+            <select value={lokasi.nilai} onChange={(e) => lokasi.onUbah(e.target.value)}>
+              {lokasi.daftar.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </div>
+        )}
         <div>
           <label>Arus</label>
           <select value={filter.arah} onChange={(e) => onUbah({ arah: e.target.value })}>
