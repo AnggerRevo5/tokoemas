@@ -108,10 +108,11 @@ func TestTukarCreateMenghitungDanMemindahStatus(t *testing.T) {
 	if log != 2 {
 		t.Errorf("log MASUK harus mencatat DIKIRIM_KE_BP lalu DIHITUNG, dapat %d baris", log)
 	}
-	var st, bp string
-	db.QueryRow("SELECT status, IFNULL(bp_nama,'') FROM items WHERE id = ?", s1).Scan(&st, &bp)
-	if st != "di_bp" || bp == "" {
-		t.Errorf("barang MASUK harus keluar dari stok BO (di_bp): %s %q", st, bp)
+	var gugur bool
+	var bp string
+	db.QueryRow("SELECT is_void, IFNULL(bp_nama,'') FROM items WHERE id = ?", s1).Scan(&gugur, &bp)
+	if !gugur || bp == "" {
+		t.Errorf("barang MASUK harus hilang dari stok (tidak jadi stok di BP): void=%v bp=%q", gugur, bp)
 	}
 	var out int
 	db.QueryRow("SELECT COUNT(*) FROM stock_movements WHERE item_id = ? AND direction='out' AND location_id = ?", s1, a.BO).Scan(&out)

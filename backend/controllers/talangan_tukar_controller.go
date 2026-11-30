@@ -192,7 +192,10 @@ func TukarCreate(db *sql.DB) gin.HandlerFunc {
 					utils.Gagal(c, err)
 					return
 				}
-				if _, err := tx.Exec("UPDATE items SET status = 'di_bp', bp_nama = ? WHERE id = ?", bp, b.Stok); err != nil {
+				// barang BP yang sudah diserahkan kembali tidak jadi stok lagi (tidak tampil di Stok maupun di BP);
+				// jejaknya tetap di Riwayat Stok (gerak keluar di bawah) dan menu Talangan
+				if _, err := tx.Exec("UPDATE items SET is_void = TRUE, void_reason = ?, bp_nama = ? WHERE id = ?",
+					utils.BatasTeks(fmt.Sprintf("Dikembalikan ke %s (penukaran #%d)", bp, tukarID), 250), bp, b.Stok); err != nil {
 					utils.Gagal(c, err)
 					return
 				}

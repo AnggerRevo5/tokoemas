@@ -8,7 +8,8 @@ import TombolFilter from '../components/common/TombolFilter'
 
 const KOSONG = { dari: '', sampai: '', arah: '', kelompok: '', q: '' }
 const KELOMPOK = [
-  ['oper', 'Oper dan kiriman (toko, back office, BP)'],
+  ['oper', 'Oper dan kiriman (toko dan back office)'],
+  ['bp', 'Barang BP (talangan)'],
   ['masuk', 'Barang masuk'],
   ['jual', 'Penjualan'],
   ['olah', 'Cuci dan lebur'],

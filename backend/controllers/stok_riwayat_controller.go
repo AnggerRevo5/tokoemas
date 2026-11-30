@@ -13,8 +13,10 @@ import (
 )
 
 // kelompokStok: pengelompokan kategori pergerakan stok untuk filter "Jenis" di riwayat stok.
+// "bp" = barang BP: talangan masuk, barang kita dari BP, ditukar ke BP, dan catatan lama oper ke BP.
 var kelompokStok = map[string][]string{
-	"oper":  {"ke_toko", "kembali_bo", "kembali_cabang", "ke_bp", "kembali_bp"},
+	"oper":  {"ke_toko", "kembali_bo", "kembali_cabang"},
+	"bp":    {"talangan", "talangan_keluar", "talangan_tukar", "ke_bp", "kembali_bp"},
 	"masuk": {"barang_masuk", "beli_customer", "stok_awal", "pabrik", "konsinyasi", "barang_toko"},
 	"jual":  {"laku", "jual", "jual_penadah", "pegadaian"},
 	"olah":  {"cuci", "cucian", "lebur", "leburan_kotor", "murnikan", "cukim", "batal_cuci", "batal_lebur"},
