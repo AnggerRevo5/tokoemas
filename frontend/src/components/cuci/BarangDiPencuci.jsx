@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../services/api'
 import { hariIni, gram, toggleId } from '../../utils/format'
 import { STATUS_CUCI } from '../../constants/cuci'
@@ -10,17 +10,44 @@ import BarisKosong from '../common/BarisKosong'
 import Spinner from '../common/Spinner'
 
 const formatGram = (v) => String(gram(v))
+const KUNCI_SEMENTARA = 'cuci-berat-sementara'
 
-// Kartu "Barang di Pencuci": daftar barang, pilih yang sudah kembali, isi berat sesudah, lalu selesai cuci.
+// penyimpanan sementara berat yang sudah diinput disimpan di browser supaya tidak hilang saat halaman dimuat ulang
+function bacaSementara() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KUNCI_SEMENTARA))
+    if (d && Array.isArray(d.antrian) && d.sementara && typeof d.sementara === 'object') return d
+  } catch {
+    // abaikan bila penyimpanan tidak tersedia atau isinya rusak
+  }
+  return { antrian: null, sementara: {} }
+}
+
+// Kartu "Barang di Pencuci": daftar barang, pilih yang sudah kembali, isi berat sesudah satu per satu (Next),
+// lalu selesai cuci. Barang yang sudah diinput masuk penyimpanan sementara (bisa diedit) dan hilang dari daftar.
 // onMulai: bersihkan pesan; onSelesai(message): setelah tersimpan; onError(msg).
 export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCatat, onMulai, onSelesai, onError }) {
+  const awal = useState(bacaSementara)[0]
   const [loading, setLoading] = useState(false)
   const [pilih, setPilih] = useState({})
   const [tglItem, setTglItem] = useState(hariIni())
-  const [bSesudah, setBSesudah] = useState({})
+  const [antrian, setAntrian] = useState(awal.antrian) // id barang yang sedang diinput beratnya (null = tidak sedang input)
+  const [sementara, setSementara] = useState(awal.sementara) // id -> berat sesudah yang sudah diinput
+  const [nilai, setNilai] = useState('') // isian barang yang sedang giliran
+  const [editId, setEditId] = useState(null) // barang yang diinput ulang dari penyimpanan sementara
+  const [galat, setGalat] = useState('')
 
-  // memakai filter yang sama dengan Daftar Cuci di atas
+  const sedangInput = antrian !== null
+  const siapCuci = (r) => r.job_status === 'proses' && r.sudah_dikirim
+  const dalamAntrian = sedangInput ? items.filter((r) => antrian.includes(r.id) && siapCuci(r)) : []
+  const sudahDiinput = dalamAntrian.filter((r) => sementara[r.id] !== undefined)
+  const belumDiinput = dalamAntrian.filter((r) => sementara[r.id] === undefined)
+  const giliran = editId !== null ? dalamAntrian.find((r) => r.id === editId) : belumDiinput[0]
+  const selesaiInput = sedangInput && dalamAntrian.length > 0 && belumDiinput.length === 0 && editId === null
+
+  // memakai filter yang sama dengan Daftar Cuci di atas; barang yang sudah diinput beratnya disembunyikan
   const tampilItems = items.filter((r) => {
+    if (sedangInput && sementara[r.id] !== undefined && antrian.includes(r.id)) return false
     const s = fp.q.trim().toLowerCase()
     const orang = fp.orang.trim().toLowerCase()
     const asal = locations.find((l) => String(l.id) === fp.asal)
@@ -37,13 +64,41 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
       (!['menunggu', 'proses'].includes(statusF) || r.job_status === statusF)
     )
   })
-  const bisaDipilih = tampilItems.filter((r) => r.job_status === 'proses' && r.sudah_dikirim)
-  const terpilih = items.filter((r) => pilih[r.id] && r.job_status === 'proses' && r.sudah_dikirim)
-  const nilaiSesudah = (r) => (bSesudah[r.id] !== undefined ? bSesudah[r.id] : String(gram(r.berat_awal)))
-  const totalAwal = terpilih.reduce((s, r) => s + r.berat_awal, 0)
-  const totalSesudah = terpilih.reduce((s, r) => s + (Number(nilaiSesudah(r)) || 0), 0)
+  const bisaDipilih = tampilItems.filter(siapCuci)
+  const terpilih = items.filter((r) => pilih[r.id] && siapCuci(r))
   const semuaDipilih = bisaDipilih.length > 0 && bisaDipilih.every((r) => pilih[r.id])
   const animasi = useAnimasiDaftar(tampilItems.map((r) => r.id))
+
+  const totalAwal = sudahDiinput.reduce((s, r) => s + r.berat_awal, 0)
+  const totalSesudah = sudahDiinput.reduce((s, r) => s + (Number(sementara[r.id]) || 0), 0)
+
+  // simpan penyimpanan sementara di browser
+  useEffect(() => {
+    try {
+      if (antrian === null) localStorage.removeItem(KUNCI_SEMENTARA)
+      else localStorage.setItem(KUNCI_SEMENTARA, JSON.stringify({ antrian, sementara }))
+    } catch {
+      // abaikan bila penyimpanan tidak tersedia
+    }
+  }, [antrian, sementara])
+
+  // input berhenti sendiri bila semua barangnya sudah tidak ada di pencuci (misalnya sudah diselesaikan dari perangkat lain)
+  useEffect(() => {
+    if (sedangInput && items.length > 0 && dalamAntrian.length === 0) {
+      setAntrian(null)
+      setSementara({})
+      setEditId(null)
+    }
+  }, [items, sedangInput, dalamAntrian.length])
+
+  // isian giliran: bawa nilai yang tersimpan saat mengedit, kosong untuk barang baru
+  const idGiliran = giliran ? giliran.id : null
+  useEffect(() => {
+    setNilai(idGiliran !== null && sementara[idGiliran] !== undefined ? sementara[idGiliran] : '')
+    setGalat('')
+    // sementara sengaja tidak jadi dependensi: isian hanya disetel saat giliran berganti
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idGiliran])
 
   function toggleSemua() {
     if (semuaDipilih) {
@@ -55,8 +110,60 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     }
   }
 
+  function mulaiInput() {
+    onMulai()
+    setAntrian(terpilih.map((r) => r.id))
+    setSementara({})
+    setEditId(null)
+    setPilih({})
+  }
+
+  function batalInput() {
+    setAntrian(null)
+    setSementara({})
+    setEditId(null)
+    setGalat('')
+  }
+
+  const beratValid = (r, v) => {
+    const n = Number(v)
+    return v !== '' && n > 0 && n <= r.berat_awal + 0.0005
+  }
+
+  // Next: simpan berat barang yang sedang giliran ke penyimpanan sementara lalu lanjut ke barang berikutnya
+  function lanjut(e) {
+    e.preventDefault()
+    if (!giliran) return
+    if (!beratValid(giliran, nilai)) {
+      setGalat(`Isi berat sesudah lebih dari 0 dan tidak lebih dari berat awal (${gram(giliran.berat_awal)} g)`)
+      return
+    }
+    setGalat('')
+    setSementara((p) => ({ ...p, [giliran.id]: nilai }))
+    setEditId(null)
+  }
+
+  function ubahSementara(r, v) {
+    setSementara((p) => ({ ...p, [r.id]: v }))
+  }
+
+  // barang dikembalikan ke daftar pencuci dan akan diinput lagi saat gilirannya tiba
+  function keluarkanDariSementara(r) {
+    setSementara((p) => {
+      const n = { ...p }
+      delete n[r.id]
+      return n
+    })
+    setEditId(r.id)
+  }
+
   async function selesaiBarang(e) {
     e.preventDefault()
+    const salah = sudahDiinput.find((r) => !beratValid(r, sementara[r.id]))
+    if (salah) {
+      onError(`Berat sesudah ${salah.item_name} tidak valid (harus lebih dari 0 dan tidak lebih dari ${gram(salah.berat_awal)} g)`)
+      return
+    }
     onMulai()
     setLoading(true)
     try {
@@ -64,11 +171,10 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
         method: 'POST',
         body: JSON.stringify({
           finish_date: tglItem,
-          items: terpilih.map((r) => ({ item_id: r.id, weight_after: Number(nilaiSesudah(r)) })),
+          items: sudahDiinput.map((r) => ({ item_id: r.id, weight_after: Number(sementara[r.id]) })),
         }),
       })
-      setPilih({})
-      setBSesudah({})
+      batalInput()
       onSelesai(res.message)
     } catch (err) {
       onError(err.message)
@@ -82,7 +188,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
       <h3>Barang di Pencuci</h3>
       <p className="muted">
         {bisaCatat
-          ? 'Centang barang yang sudah dikembalikan pencuci, isi berat sesudah cuci (susut tercatat otomatis), lalu klik Selesai cuci. Barang yang belum dikirim ke pencuci belum bisa dipilih.'
+          ? 'Centang barang yang sudah dikembalikan pencuci, lalu klik Mulai input berat. Berat sesudah cuci diisi satu per satu (klik Next untuk lanjut); susut tercatat otomatis. Barang yang belum dikirim ke pencuci belum bisa dipilih.'
           : 'Daftar barang yang sedang dalam proses cuci.'}
       </p>
 
@@ -94,7 +200,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
             <tr>
               {bisaCatat && (
                 <th>
-                  <input type="checkbox" checked={semuaDipilih} onChange={toggleSemua} />
+                  <input type="checkbox" checked={semuaDipilih} disabled={sedangInput} onChange={toggleSemua} />
                 </th>
               )}
               <th>No</th>
@@ -115,7 +221,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
                     <input
                       type="checkbox"
                       checked={!!pilih[r.id]}
-                      disabled={r.job_status !== 'proses' || !r.sudah_dikirim}
+                      disabled={sedangInput || !siapCuci(r)}
                       onChange={() => setPilih((p) => toggleId(p, r.id))}
                     />
                   </td>
@@ -136,10 +242,57 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
         </table>
       </div>
 
-      {bisaCatat && terpilih.length > 0 && (
-        <form className="panel-aksi" onSubmit={selesaiBarang}>
+      {bisaCatat && !sedangInput && terpilih.length > 0 && (
+        <div className="panel-aksi">
+          <div><b>{terpilih.length}</b> barang dipilih.</div>
+          <button type="button" onClick={mulaiInput}>Mulai input berat ({terpilih.length} barang)</button>
+        </div>
+      )}
+
+      {bisaCatat && sedangInput && giliran && (
+        <form className="panel-aksi" onSubmit={lanjut}>
           <div>
-            <b>{terpilih.length}</b> barang dipilih. Timbang tiap barang dan isi berat sesudah cuci:
+            <b>Barang {sudahDiinput.length + (editId !== null ? 0 : 1)} dari {dalamAntrian.length}</b>
+            {editId !== null && <span className="muted"> (input ulang)</span>}
+          </div>
+          <div style={{ fontSize: 16, margin: '8px 0' }}>
+            <b>{giliran.item_no} {giliran.item_name} {giliran.karat}</b>
+            <span className="muted"> · berat awal {gram(giliran.berat_awal)} g · {giliran.asal}</span>
+          </div>
+          <div className="form-grid">
+            <div>
+              <label>Berat sesudah cuci (g)</label>
+              <input
+                key={giliran.id}
+                type="number"
+                step="0.001"
+                min="0.001"
+                max={giliran.berat_awal}
+                value={nilai}
+                onChange={(e) => setNilai(e.target.value)}
+                placeholder={`maks ${gram(giliran.berat_awal)}`}
+                autoFocus
+              />
+            </div>
+            <div>
+              <label>Susut</label>
+              <div className="muted" style={{ paddingTop: 10 }}>
+                {nilai !== '' ? `${gram(giliran.berat_awal - (Number(nilai) || 0))} g` : '-'}
+              </div>
+            </div>
+          </div>
+          {galat && <p className="muted" style={{ color: 'var(--err-text)' }}>{galat}</p>}
+          <div className="aksi-tombol">
+            <button type="submit">{belumDiinput.length <= 1 && editId === null ? 'Next (barang terakhir)' : 'Next'}</button>
+            <button type="button" className="mini" onClick={batalInput}>Batalkan input berat</button>
+          </div>
+        </form>
+      )}
+
+      {bisaCatat && sedangInput && sudahDiinput.length > 0 && (
+        <form className="panel-aksi" onSubmit={selesaiBarang} style={{ marginTop: 12 }}>
+          <div>
+            <b>Penyimpanan sementara</b> ({sudahDiinput.length} barang sudah diinput). Berat masih bisa diedit sebelum Selesai cuci.
           </div>
           <div className="table-wrap">
             <table>
@@ -149,11 +302,12 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
                   <th className="num">Berat awal</th>
                   <th>Berat sesudah (g)</th>
                   <th className="num">Susut</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
-                {terpilih.map((r) => {
-                  const susut = r.berat_awal - (Number(nilaiSesudah(r)) || 0)
+                {sudahDiinput.map((r) => {
+                  const susut = r.berat_awal - (Number(sementara[r.id]) || 0)
                   return (
                     <tr key={r.id}>
                       <td>{r.item_no} {r.item_name} {r.karat}</td>
@@ -164,12 +318,14 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
                           step="0.001"
                           min="0.001"
                           max={r.berat_awal}
-                          value={nilaiSesudah(r)}
-                          onChange={(e) => setBSesudah((p) => ({ ...p, [r.id]: e.target.value }))}
-                          required
+                          value={sementara[r.id]}
+                          onChange={(e) => ubahSementara(r, e.target.value)}
                         />
                       </td>
                       <td className={susut < 0 ? 'num neg' : 'num'}>{gram(susut)} g</td>
+                      <td>
+                        <button type="button" className="mini" onClick={() => keluarkanDariSementara(r)}>Input ulang</button>
+                      </td>
                     </tr>
                   )
                 })}
@@ -183,16 +339,27 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
               <b><AngkaBerjalan nilai={totalAwal - totalSesudah} format={formatGram} /></b> g.
             </span>
           </div>
-          <p className="muted" style={{ marginTop: 8 }}>
-            Barang dikembalikan ke back office dengan berat terbaru dan menunggu konfirmasi owner.
-          </p>
-          <div className="form-grid">
-            <div>
-              <label>Tanggal selesai</label>
-              <input type="date" value={tglItem} onChange={(e) => setTglItem(e.target.value)} required />
-            </div>
-          </div>
-          <button disabled={loading}>{loading ? <><Spinner />Memproses...</> : 'Selesai cuci'}</button>
+          {selesaiInput ? (
+            <>
+              <p className="muted" style={{ marginTop: 8 }}>
+                Semua barang sudah diinput. Barang dikembalikan ke back office dengan berat terbaru dan kondisi bersih, lalu menunggu konfirmasi owner.
+              </p>
+              <div className="form-grid">
+                <div>
+                  <label>Tanggal selesai</label>
+                  <input type="date" value={tglItem} onChange={(e) => setTglItem(e.target.value)} required />
+                </div>
+              </div>
+              <div className="aksi-tombol">
+                <button disabled={loading}>{loading ? <><Spinner />Memproses...</> : 'Selesai cuci'}</button>
+                <button type="button" className="mini" onClick={batalInput} disabled={loading}>Batalkan input berat</button>
+              </div>
+            </>
+          ) : (
+            <p className="muted" style={{ marginTop: 8 }}>
+              Tombol Selesai cuci muncul setelah semua barang yang dicentang diinput ({belumDiinput.length} barang lagi).
+            </p>
+          )}
         </form>
       )}
     </div>
