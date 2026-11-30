@@ -59,7 +59,7 @@ func bpAktif(c *gin.Context, tx *sql.Tx, id int) (string, bool) {
 }
 
 // TalanganCreate: petugas toko mencatat barang MASUK (milik BP lain yang dibeli dari customer).
-// Barang tidak masuk stok toko; kas toko berkurang seperti pembelian customer biasa.
+// Barang tidak masuk stok toko, melainkan langsung ke stok back office (status DI_BO, tanpa konfirmasi); kas toko berkurang seperti pembelian customer biasa.
 func TalanganCreate(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cl, ok := middleware.HanyaPeran(c, "cabang", "super_admin")
@@ -134,6 +134,31 @@ func TalanganCreate(db *sql.DB) gin.HandlerFunc {
 			utils.Gagal(c, err)
 			return
 		}
+		// Barang dari toko langsung dibawa ke back office tanpa menunggu konfirmasi PJ/owner:
+		// status dilompati TALANGAN -> KIRIM_BO -> DI_BO (tiap langkah tetap tercatat di riwayat),
+		// dan barang langsung menjadi stok BO bertanda talangan. Penukaran oleh PJ berjalan seperti biasa dari DI_BO.
+		boID, ok := idBOTx(c, tx)
+		if !ok {
+			return
+		}
+		b := barisTalangan{ID: int(id), Arah: services.ArahMasuk, Status: services.StTalangan, Nama: req.NamaBarang,
+			Jenis: jenis, Bahan: bahan, Karat: karat, Berat: req.Berat, Harga: req.HargaBeli, TokoInput: loc, BPID: req.BPID, BP: bp}
+		if !pindahStatus(c, tx, b, services.StKirimBO, cl.UserID, "dibawa langsung ke back office") {
+			return
+		}
+		b.Status = services.StKirimBO
+		if !pindahStatus(c, tx, b, services.StDiBO, cl.UserID, "otomatis masuk stok back office tanpa konfirmasi") {
+			return
+		}
+		stokID, err := buatItemBO(tx, boID, loc, b, "talangan", "Talangan "+bp, cl.UserID, id)
+		if err != nil {
+			utils.Gagal(c, err)
+			return
+		}
+		if _, err := tx.Exec("UPDATE talangan_barang SET stok_id = ? WHERE id = ?", stokID, id); err != nil {
+			utils.Gagal(c, err)
+			return
+		}
 		meta := middleware.Meta(c)
 		services.CatatAudit(tx, meta, "talangan_baru", "talangan_barang", id, req)
 		services.CatatAudit(tx, meta, "create_auto", "cash_transactions", kasID, gin.H{"talangan": id, "total": req.HargaBeli})
@@ -141,7 +166,7 @@ func TalanganCreate(db *sql.DB) gin.HandlerFunc {
 			utils.Gagal(c, err)
 			return
 		}
-		c.JSON(http.StatusCreated, gin.H{"id": id, "message": "talangan tercatat, kas toko berkurang " + utils.RupiahTeks(float64(req.HargaBeli))})
+		c.JSON(http.StatusCreated, gin.H{"id": id, "message": "talangan tercatat dan barang langsung masuk back office, kas toko berkurang " + utils.RupiahTeks(float64(req.HargaBeli))})
 	}
 }
 

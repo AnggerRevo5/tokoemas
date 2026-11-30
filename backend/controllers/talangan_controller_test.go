@@ -51,13 +51,17 @@ func TestTalanganCreateTersimpan(t *testing.T) {
 	var harga int64
 	var toko int
 	db.QueryRow("SELECT status, arah, CAST(harga_beli AS SIGNED), toko_input_id FROM talangan_barang WHERE id = ?", res.ID).Scan(&status, &arah, &harga, &toko)
-	if status != "TALANGAN" || arah != "MASUK" || harga != 1500000 || toko != a.Toko {
+	if status != "DI_BO" || arah != "MASUK" || harga != 1500000 || toko != a.Toko {
 		t.Errorf("baris salah: %s %s %d toko %d", status, arah, harga, toko)
 	}
 	var log int
 	db.QueryRow("SELECT COUNT(*) FROM talangan_status_log WHERE talangan_id = ? AND ke = 'TALANGAN'", res.ID).Scan(&log)
 	if log != 1 {
 		t.Errorf("log status = %d", log)
+	}
+	db.QueryRow("SELECT COUNT(*) FROM talangan_status_log WHERE talangan_id = ? AND ke IN ('KIRIM_BO','DI_BO')", res.ID).Scan(&log)
+	if log != 2 {
+		t.Errorf("log kirim BO/di BO = %d", log)
 	}
 	var kas int64
 	var kasToko int
@@ -67,8 +71,13 @@ func TestTalanganCreateTersimpan(t *testing.T) {
 	}
 	var item int
 	db.QueryRow("SELECT COUNT(*) FROM items WHERE talangan_id = ?", res.ID).Scan(&item)
-	if item != 0 {
-		t.Error("barang MASUK tidak boleh masuk stok toko")
+	if item != 1 {
+		t.Errorf("barang MASUK harus langsung jadi 1 stok BO, dapat %d", item)
+	}
+	var lokTipe string
+	db.QueryRow("SELECT l.type FROM items i JOIN locations l ON l.id = i.location_id WHERE i.talangan_id = ?", res.ID).Scan(&lokTipe)
+	if lokTipe != "back_office" {
+		t.Errorf("stok harus di back office, bukan %q", lokTipe)
 	}
 }
 
