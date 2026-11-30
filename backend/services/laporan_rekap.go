@@ -159,11 +159,11 @@ func isiBarisTotal(t *models.TabelLaporan, label string, tt *totalRekap, warna s
 	t.Tebal = append(t.Tebal, len(t.Baris)-1)
 }
 
-// itemPapan: satu barang pada papan kolom progress.
+// itemPapan: satu barang pada laporan progress.
 type itemPapan struct {
-	teks  string
-	berat float64
-	tgl   string // tanggal masuk ke tahap (YYYY-MM-DD); kosong bila tidak tercatat
+	no, nama, karat, ket, asal string // asal = kode lokasi asal (KPJ, DNY, BO)
+	berat                      float64
+	tgl                        string // tanggal masuk ke tahap (YYYY-MM-DD); kosong bila tidak tercatat
 }
 
 type kueriPapan struct {
@@ -232,22 +232,11 @@ func ambilItemPapan(db *sql.DB, k kueriPapan) ([]itemPapan, error) {
 		if err := rows.Scan(&no, &nama, &karat, &berat, &tgl, &ket, &asal); err != nil {
 			return nil, err
 		}
-		teks := "[" + KodeLokasi(asal) + "] " + nama
-		if no != "" {
-			teks = "[" + KodeLokasi(asal) + "] " + no + " " + nama
-		}
-		if karat != "" {
-			teks += " " + karat
-		}
-		teks += " - " + teksGram(berat)
-		if ket != "" {
-			teks += " (" + ket + ")"
-		}
 		tanggal := ""
 		if tgl.Valid {
 			tanggal = tgl.Time.Format("2006-01-02")
 		}
-		out = append(out, itemPapan{teks: teks, berat: berat, tgl: tanggal})
+		out = append(out, itemPapan{no: no, nama: nama, karat: karat, ket: ket, asal: KodeLokasi(asal), berat: berat, tgl: tanggal})
 	}
 	return out, rows.Err()
 }
@@ -264,73 +253,65 @@ func kumpulkan(db *sql.DB, kueri []kueriPapan) ([]itemPapan, error) {
 	return hasil, nil
 }
 
-// papanKolom menyusun tabel "papan kolom": kolom pertama Tanggal, lalu satu kolom per tahap. Tiap baris mewakili satu tanggal
-// masuk ke tahap; barang pada tahap dan tanggal itu ditumpuk dalam satu sel (dipisah baris baru). Barang tanpa tanggal masuk ke
-// baris "Tanpa tanggal". Header memuat jumlah barang dan baris terakhir memuat total berat per kolom.
+// papanKolom menyusun laporan progress satu proses: satu baris per barang (Tanggal, Asal, No, Barang, Kadar, Berat, Keterangan).
+// Tiap tahap diawali baris pita berwarna berisi nama tahap, jumlah barang, dan total berat. Baris pertama meringkas semua tahap
+// dan baris terakhir memuat total. Tanggal adalah tanggal masuk ke tahap; barang tanpa tanggal ditulis "-".
 func papanKolom(db *sql.DB, kode, judul, warna string, tahap []string, sumber [][]kueriPapan) (models.TabelLaporan, error) {
-	t := models.TabelLaporan{Kode: kode, Judul: judul, Kolom: []string{"Tanggal"}, Tipe: []string{"teks"}}
+	t := models.TabelLaporan{
+		Kode: kode, Judul: judul,
+		Kolom: []string{"Tanggal", "Asal", "No", "Barang", "Kadar", "Berat (g)", "Keterangan"},
+		Tipe:  []string{"teks", "teks", "teks", "teks", "teks", "gram", "teks"},
+	}
 	isi := make([][]itemPapan, len(tahap))
-	tanggal := map[string]bool{}
-	adaTanpa := false
+	var ringkas []string
+	var semuaBerat float64
+	semuaJumlah := 0
 	for i, nama := range tahap {
 		x, err := kumpulkan(db, sumber[i])
 		if err != nil {
 			return t, fmt.Errorf("tahap %s: %w", nama, err)
 		}
+		// urut menurut tanggal masuk tahap (yang tanpa tanggal di akhir)
+		sort.SliceStable(x, func(a, b int) bool {
+			if x[a].tgl == "" || x[b].tgl == "" {
+				return x[a].tgl != "" && x[b].tgl == ""
+			}
+			return x[a].tgl < x[b].tgl
+		})
 		isi[i] = x
-		t.Kolom = append(t.Kolom, fmt.Sprintf("%s (%d)", nama, len(x)))
-		t.Tipe = append(t.Tipe, "teks")
+		var b float64
 		for _, it := range x {
-			if it.tgl == "" {
-				adaTanpa = true
-			} else {
-				tanggal[it.tgl] = true
-			}
+			b += it.berat
 		}
+		semuaBerat += b
+		semuaJumlah += len(x)
+		ringkas = append(ringkas, fmt.Sprintf("%s %d (%s)", nama, len(x), teksGram(b)))
 	}
-	urut := make([]string, 0, len(tanggal))
-	for d := range tanggal {
-		urut = append(urut, d)
-	}
-	sort.Strings(urut)
-	if adaTanpa {
-		urut = append(urut, "")
-	}
-	for _, d := range urut {
-		label := "Tanpa tanggal"
-		if d != "" {
-			if tt, err := time.Parse("2006-01-02", d); err == nil {
-				label = tt.Format("02/01/2006")
-			}
-		}
-		baris := make([]interface{}, len(tahap)+1)
-		baris[0] = label
-		for i := range tahap {
-			var teks []string
-			for _, it := range isi[i] {
-				if it.tgl == d {
-					teks = append(teks, it.teks)
-				}
-			}
-			if len(teks) > 0 {
-				baris[i+1] = strings.Join(teks, "\n")
-			}
-		}
+	tambah := func(baris []interface{}, tebal bool, w string) {
 		t.Baris = append(t.Baris, baris)
-		t.Warna = append(t.Warna, warna)
+		t.Warna = append(t.Warna, w)
+		if tebal {
+			t.Tebal = append(t.Tebal, len(t.Baris)-1)
+		}
 	}
-	total := make([]interface{}, len(tahap)+1)
-	total[0] = "Total berat"
-	for i := range tahap {
+	tambah([]interface{}{"RINGKASAN", nil, nil, strings.Join(ringkas, " | "), nil, nil, nil}, true, warna)
+	for i, nama := range tahap {
 		var b float64
 		for _, it := range isi[i] {
 			b += it.berat
 		}
-		total[i+1] = teksGram(b)
+		tambah([]interface{}{strings.ToUpper(nama), nil, nil, fmt.Sprintf("%d barang", len(isi[i])), nil, b, nil}, true, warna)
+		for _, it := range isi[i] {
+			tgl := "-"
+			if it.tgl != "" {
+				if tt, err := time.Parse("2006-01-02", it.tgl); err == nil {
+					tgl = tt.Format("02/01/2006")
+				}
+			}
+			tambah([]interface{}{tgl, it.asal, it.no, it.nama, it.karat, it.berat, it.ket}, false, "")
+		}
 	}
-	t.Baris = append(t.Baris, total)
-	t.Warna = append(t.Warna, warna)
-	t.Tebal = append(t.Tebal, len(t.Baris)-1)
+	tambah([]interface{}{"TOTAL", nil, nil, fmt.Sprintf("%d barang", semuaJumlah), nil, semuaBerat, nil}, true, warna)
 	return t, nil
 }
 
@@ -359,7 +340,7 @@ func papanCuci(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error
 		LEFT JOIN washing_job_items x ON x.job_id = w.id AND x.item_id = i.id
 		WHERE i.is_void = FALSE AND i.status = 'cuci' AND `
 	const kol = "i.origin_location_id"
-	tahap := []string{"Di antrean", "Pekerjaan dibuat (belum dikirim)", "Dikirim ke pencuci (sedang dicuci)", "Selesai"}
+	tahap := []string{"Di antrean", "Pekerjaan dibuat", "Dikirim ke pencuci", "Selesai"}
 	sumber := [][]kueriPapan{
 		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, '', ` + sqlAsalItem + `
 		   FROM washing_queue_items q JOIN items i ON i.id = q.item_id
@@ -414,7 +395,7 @@ func papanService(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, er
 		}
 		return denganAsal(kueriPapan{q + ` ORDER BY s.` + kolomTgl + `, s.id`, args}, loc, "s.origin_location_id")
 	}
-	tahap := []string{"Diterima (di toko)", "Dikirim ke BO", "Di BO", "Diservis", "Kembali ke BO", "Dioper ke toko / siap diambil", "Diambil pelanggan"}
+	tahap := []string{"Diterima di toko", "Dikirim ke BO", "Di BO", "Diservis", "Kembali ke BO", "Dioper / siap diambil", "Diambil pelanggan"}
 	sumber := [][]kueriPapan{
 		{pilih(`'di_toko'`, "received_date", false)},
 		{pilih(`'dikirim_bo'`, "sent_bo_date", false)},
