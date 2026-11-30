@@ -23,7 +23,7 @@ var OpKeluar = map[string]bool{"tukar_tambah_keluar": true, "pengeluaran_toko": 
 
 var DanaNonOp = map[string]bool{"investor": true, "pinjaman": true, "bayar_hutang": true, "gadai_dana": true, "gadai_pokok": true, "tarik_investor": true}
 
-var DaftarLaporan = []string{"kas", "labarugi", "hutang", "penjualan", "penjualan_toko", "penjualan_toko_ringkas", "investor", "investor_mutasi", "gadai", "talangan_bp", "cuci", "lebur", "stok"}
+var DaftarLaporan = []string{"kas", "labarugi", "hutang", "penjualan", "penjualan_toko", "penjualan_toko_ringkas", "investor", "investor_mutasi", "gadai", "talangan_bp", "cuci", "lebur", "stok", "harian_barang", "bulanan_barang", "progress_produksi"}
 
 var namaKategori = map[string]string{
 	"tukar_tambah_masuk": "Tukar tambah (pelanggan membayar selisih)", "tukar_tambah_keluar": "Tukar tambah (toko membayar selisih)", "tukar_tambah": "Tukar tambah",

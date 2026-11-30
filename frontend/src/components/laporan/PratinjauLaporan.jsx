@@ -44,7 +44,7 @@ export default function PratinjauLaporan({ hasil, username }) {
               </thead>
               <tbody>
                 {(t.baris || []).map((b, i) => (
-                  <tr key={i} className={(t.tebal || []).includes(i) ? 'baris-tebal' : ''}>
+                  <tr key={i} className={`${(t.tebal || []).includes(i) ? 'baris-tebal' : ''} ${t.warna && t.warna[i] ? `baris-warna-${t.warna[i]}` : ''}`.trim()}>
                     {b.map((v, j) => {
                       const kolomBarang = t.kolom[j] === 'Barang'
                       return (

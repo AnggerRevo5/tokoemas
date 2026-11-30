@@ -13,6 +13,9 @@ export const LAPORAN = [
   ['cuci', 'Cuci', 'Operasional'],
   ['lebur', 'Lebur', 'Operasional'],
   ['stok', 'Riwayat stok', 'Operasional'],
+  ['harian_barang', 'Barang in dan out: rincian harian (berwarna)', 'Rekap harian dan bulanan'],
+  ['bulanan_barang', 'Barang in dan out: rekap per hari untuk satu bulan (berwarna)', 'Rekap harian dan bulanan'],
+  ['progress_produksi', 'Progress cuci, lebur, dan service', 'Rekap harian dan bulanan'],
 ]
 
-export const KELOMPOK_LAPORAN = ['Keuangan', 'Operasional']
+export const KELOMPOK_LAPORAN = ['Keuangan', 'Operasional', 'Rekap harian dan bulanan']

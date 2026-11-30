@@ -1,0 +1,38 @@
+package services
+
+import (
+	"bytes"
+	"testing"
+
+	"toko-emas/models"
+)
+
+func TestWarnaLaporan(t *testing.T) {
+	if WarnaLaporanHex(WarnaIn) != "#FDE2E2" || WarnaLaporanHex(WarnaJual) != "#DCEBFF" || WarnaLaporanHex(WarnaPenadah) != "#FFF4C2" {
+		t.Error("warna in/jual/penadah salah")
+	}
+	if WarnaLaporanHex("") != "" || WarnaLaporanHex("tidakada") != "" {
+		t.Error("warna kosong atau tak dikenal harus string kosong")
+	}
+	// progress tidak boleh memakai warna yang sama dengan in/out
+	for _, w := range []string{WarnaCuci, WarnaLebur, WarnaService} {
+		if w == WarnaIn || w == WarnaJual || w == WarnaPenadah {
+			t.Errorf("warna progress %s bentrok dengan in/out", w)
+		}
+	}
+}
+
+func TestPDFLaporanBerwarna(t *testing.T) {
+	tb := models.TabelLaporan{
+		Kode: "x", Judul: "Uji", Kolom: []string{"Jenis", "Pcs", "Berat (g)"}, Tipe: []string{"teks", "angka", "gram"},
+		Baris: [][]interface{}{{"a", 1.0, 2.5}, {"b", 2.0, 3.0}, {"TOTAL", 3.0, 5.5}},
+		Warna: []string{WarnaIn, WarnaJual, WarnaPenadah}, Tebal: []int{2},
+	}
+	var buf bytes.Buffer
+	if err := BuatPDF("2026-12-01", "2026-12-01", "uji", []models.TabelLaporan{tb}).Output(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(buf.Bytes(), []byte("%PDF")) {
+		t.Error("bukan PDF")
+	}
+}

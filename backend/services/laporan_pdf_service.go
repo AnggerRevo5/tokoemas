@@ -92,6 +92,7 @@ func gambarTabel(pdf *fpdf.Fpdf, tr func(string) string, t models.TabelLaporan) 
 		tebal[i] = true
 	}
 
+	warnaBaris := "" // warna latar baris yang sedang digambar
 	var gambar func(sel []string, mode string)
 	gambar = func(sel []string, mode string) {
 		style := "B"
@@ -126,10 +127,17 @@ func gambarTabel(pdf *fpdf.Fpdf, tr func(string) string, t models.TabelLaporan) 
 			gaya = "FD"
 		case "tebal":
 			pdf.SetFillColor(243, 244, 241)
+			if c, ok := WarnaLaporanRGB[warnaBaris]; ok {
+				pdf.SetFillColor(c[0], c[1], c[2])
+			}
 			pdf.SetTextColor(0, 0, 0)
 			gaya = "FD"
 		default:
 			pdf.SetTextColor(0, 0, 0)
+			if c, ok := WarnaLaporanRGB[warnaBaris]; ok {
+				pdf.SetFillColor(c[0], c[1], c[2])
+				gaya = "FD"
+			}
 		}
 
 		x := x0
@@ -157,7 +165,12 @@ func gambarTabel(pdf *fpdf.Fpdf, tr func(string) string, t models.TabelLaporan) 
 		if tebal[i] {
 			mode = "tebal"
 		}
+		warnaBaris = ""
+		if i < len(t.Warna) {
+			warnaBaris = t.Warna[i]
+		}
 		gambar(sel, mode)
+		warnaBaris = ""
 	}
 }
 

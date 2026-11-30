@@ -118,6 +118,12 @@ func siapkanLaporan(c *gin.Context, db *sql.DB) (string, string, []models.TabelL
 			t, err = services.TabelKas(db, dari, sampai, loc)
 		case "stok":
 			t, err = services.TabelStok(db, dari, sampai, loc)
+		case "harian_barang":
+			t, err = services.TabelHarianBarang(db, dari, sampai, loc)
+		case "bulanan_barang":
+			t, err = services.TabelBulananBarang(db, dari, sampai, loc)
+		case "progress_produksi":
+			t, err = services.TabelProgressProduksi(db, dari, sampai)
 		case "cuci":
 			t, err = services.TabelCuci(db, dari, sampai)
 		case "lebur":

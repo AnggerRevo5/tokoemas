@@ -134,14 +134,17 @@ func namaSheet(s string) string {
 	return string(r)
 }
 
-func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool) int {
-	key := fmt.Sprintf("%s|%v", tipe, tebal)
+func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool, warna string) int {
+	key := fmt.Sprintf("%s|%v|%s", tipe, tebal, warna)
 	if id, ok := cache[key]; ok {
 		return id
 	}
 	st := &excelize.Style{
 		Font:      &excelize.Font{Bold: tebal},
 		Alignment: &excelize.Alignment{Vertical: "top", WrapText: true},
+	}
+	if hex := services.WarnaLaporanHex(warna); hex != "" {
+		st.Fill = excelize.Fill{Type: "pattern", Color: []string{hex}, Pattern: 1}
 	}
 	switch tipe {
 	case "rupiah":
@@ -200,7 +203,11 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 					}
 					cell, _ := excelize.CoordinatesToCellName(j+1, 4+i)
 					f.SetCellValue(nama, cell, v)
-					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i]))
+					warna := ""
+					if i < len(t.Warna) {
+						warna = t.Warna[i]
+					}
+					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna))
 					if n := len([]rune(fmt.Sprint(v))); n > lebar[j] {
 						lebar[j] = n
 					}
