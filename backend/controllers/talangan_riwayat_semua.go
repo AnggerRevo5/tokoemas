@@ -12,23 +12,21 @@ import (
 )
 
 type barisRiwayatTalangan struct {
-	ID         int       `json:"id"`
-	Waktu      time.Time `json:"waktu"`
 	TalanganID int       `json:"talangan_id"`
+	Waktu      time.Time `json:"waktu"` // saat barang menjadi LUNAS
 	Arah       string    `json:"arah"`
-	Dari       string    `json:"dari"`
-	Ke         string    `json:"ke"`
-	Catatan    string    `json:"catatan"`
-	Oleh       string    `json:"oleh"`
 	Nama       string    `json:"nama_barang"`
 	Berat      float64   `json:"berat"`
 	Kadar      string    `json:"kadar"`
 	Harga      int64     `json:"harga_beli"`
 	BP         string    `json:"bp"`
+	TukarID    int       `json:"tukar_id"`
+	Oleh       string    `json:"oleh"`
 }
 
-// TalanganRiwayatSemua: log perpindahan status semua catatan talangan (terbaru di atas).
-// Filter: dari, sampai (tanggal), arah (MASUK|KELUAR), bp_id, q (nama barang, BP, atau catatan), limit.
+// TalanganRiwayatSemua: riwayat talangan yang sudah selesai, satu baris per barang (status LUNAS), terbaru di atas.
+// Barang yang masih berproses tidak tampil di sini (dipantau di menu Talangan).
+// Filter: dari, sampai (tanggal lunas), arah (MASUK = barang BP yang diantar, KELUAR = barang kita yang kembali), bp_id, q.
 // Akun cabang hanya melihat catatan tokonya sendiri.
 func TalanganRiwayatSemua(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -37,13 +35,13 @@ func TalanganRiwayatSemua(db *sql.DB) gin.HandlerFunc {
 			c.JSON(http.StatusForbidden, gin.H{"error": "tidak punya akses"})
 			return
 		}
-		q := `SELECT s.id, s.waktu, t.id, t.arah, s.dari, s.ke, IFNULL(s.catatan,''), IFNULL(u.username,''),
-		        t.nama_barang, t.berat, IFNULL(t.kadar,''), CAST(t.harga_beli AS SIGNED), bp.nama
-		      FROM talangan_status_log s
-		      JOIN talangan_barang t ON t.id = s.talangan_id
+		q := `SELECT t.id, s.waktu, t.arah, t.nama_barang, t.berat, IFNULL(t.kadar,''), CAST(t.harga_beli AS SIGNED),
+		        bp.nama, IFNULL(t.tukar_id,0), IFNULL(u.username,'')
+		      FROM talangan_barang t
 		      JOIN bp_cabang bp ON bp.id = t.cabang_pemilik_id
+		      JOIN talangan_status_log s ON s.id = (SELECT MAX(s2.id) FROM talangan_status_log s2 WHERE s2.talangan_id = t.id AND s2.ke = 'LUNAS')
 		      LEFT JOIN users u ON u.id = s.oleh
-		      WHERE 1=1`
+		      WHERE t.status = 'LUNAS'`
 		args := []interface{}{}
 		if cl.Role == "cabang" {
 			q += " AND t.toko_input_id = ?"
@@ -66,9 +64,9 @@ func TalanganRiwayatSemua(db *sql.DB) gin.HandlerFunc {
 			args = append(args, v)
 		}
 		if v := c.Query("q"); v != "" {
-			q += " AND (t.nama_barang LIKE ? OR bp.nama LIKE ? OR s.catatan LIKE ?)"
+			q += " AND (t.nama_barang LIKE ? OR bp.nama LIKE ?)"
 			like := "%" + v + "%"
-			args = append(args, like, like, like)
+			args = append(args, like, like)
 		}
 		q += " ORDER BY s.id DESC LIMIT 500"
 		rows, err := db.Query(q, args...)
@@ -81,8 +79,7 @@ func TalanganRiwayatSemua(db *sql.DB) gin.HandlerFunc {
 		for rows.Next() {
 			var b barisRiwayatTalangan
 			var w sql.NullTime
-			if err := rows.Scan(&b.ID, &w, &b.TalanganID, &b.Arah, &b.Dari, &b.Ke, &b.Catatan, &b.Oleh,
-				&b.Nama, &b.Berat, &b.Kadar, &b.Harga, &b.BP); err != nil {
+			if err := rows.Scan(&b.TalanganID, &w, &b.Arah, &b.Nama, &b.Berat, &b.Kadar, &b.Harga, &b.BP, &b.TukarID, &b.Oleh); err != nil {
 				utils.Gagal(c, err)
 				return
 			}

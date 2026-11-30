@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { api } from '../services/api'
 import { rupiah, gram, hariIni, awalBulan } from '../utils/format'
-import { LABEL_STATUS, KELAS_STATUS } from '../constants/talangan'
 import Pesan from '../components/common/Pesan'
 import BarisKosong from '../components/common/BarisKosong'
 import TombolFilter from '../components/common/TombolFilter'
@@ -18,7 +17,11 @@ const PERIODE = [
   }],
 ]
 
-// Riwayat Talangan: setiap perpindahan status barang talangan (masuk dan keluar), terbaru di atas.
+// Riwayat Talangan: barang talangan yang sudah LUNAS, satu baris per barang. Yang masih berproses dipantau di menu Talangan.
+const LABEL_ARAH = {
+  MASUK: ['Barang BP yang kita kembalikan', 'tag info'],
+  KELUAR: ['Barang kita yang kita ambil dari BP', 'tag in'],
+}
 export default function RiwayatTalangan() {
   const [dari, setDari] = useState(awalBulan())
   const [sampai, setSampai] = useState(hariIni())
@@ -87,11 +90,11 @@ export default function RiwayatTalangan() {
           <div hidden={!bukaFilter} style={{ marginTop: 12 }}>
             <div className="form-grid">
               <div>
-                <label>Arah</label>
+                <label>Jenis barang</label>
                 <select value={arah} onChange={(e) => setArah(e.target.value)}>
                   <option value="">Semua</option>
-                  <option value="MASUK">Masuk (barang BP)</option>
-                  <option value="KELUAR">Keluar (barang kita)</option>
+                  <option value="MASUK">Barang BP yang diantar</option>
+                  <option value="KELUAR">Barang kita yang kembali</option>
                 </select>
               </div>
               <div>
@@ -102,13 +105,13 @@ export default function RiwayatTalangan() {
                 </select>
               </div>
               <div>
-                <label>Cari barang, BP, atau catatan</label>
+                <label>Cari barang atau BP</label>
                 <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Contoh: cincin" />
               </div>
             </div>
           </div>
           <div className="total-bar">
-            <span>Kejadian: <b className="utama">{rows.length}</b></span>
+            <span>Barang lunas: <b className="utama">{rows.length}</b></span>
           </div>
         </div>
 
@@ -116,32 +119,27 @@ export default function RiwayatTalangan() {
           <table>
             <thead>
               <tr>
-                <th>Waktu</th>
-                <th>Arah</th>
+                <th>Lunas pada</th>
+                <th>Jenis</th>
                 <th>Barang</th>
                 <th>BP</th>
                 <th className="num">Berat</th>
                 <th className="num">Harga beli</th>
-                <th>Status</th>
-                <th>Catatan</th>
+                <th>Penukaran</th>
                 <th>Oleh</th>
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <BarisKosong kolom="9">Belum ada data</BarisKosong>}
+              {rows.length === 0 && <BarisKosong kolom="8">Belum ada barang talangan yang lunas</BarisKosong>}
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.talangan_id}>
                   <td>{waktuTeks(r.waktu)}</td>
-                  <td><span className={r.arah === 'MASUK' ? 'tag in' : 'tag out'}>{r.arah === 'MASUK' ? 'Masuk' : 'Keluar'}</span></td>
+                  <td><span className={LABEL_ARAH[r.arah][1]}>{LABEL_ARAH[r.arah][0]}</span></td>
                   <td>{r.nama_barang} {r.kadar}</td>
                   <td>{r.bp}</td>
                   <td className="num">{gram(r.berat)} g</td>
                   <td className="num">{rupiah(r.harga_beli)}</td>
-                  <td>
-                    {r.dari && <span className="muted">{LABEL_STATUS[r.dari] || r.dari} → </span>}
-                    <span className={KELAS_STATUS[r.ke] || 'tag gray'}>{LABEL_STATUS[r.ke] || r.ke}</span>
-                  </td>
-                  <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.catatan}</td>
+                  <td>{r.tukar_id > 0 ? `#${r.tukar_id}` : '-'}</td>
                   <td>{r.oleh}</td>
                 </tr>
               ))}
