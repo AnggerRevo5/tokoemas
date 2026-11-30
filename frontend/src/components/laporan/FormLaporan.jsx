@@ -26,7 +26,7 @@ export default function FormLaporan({
           <input type="date" value={sampai} onChange={(e) => onSampai(e.target.value)} />
         </div>
         <div>
-          <label>Lokasi (untuk Kas, Riwayat stok, dan Penjualan toko)</label>
+          <label>Lokasi (Kas, Riwayat stok, Penjualan toko, Barang IN dan OUT, dan asal barang di Progress cuci, lebur, service)</label>
           <PilihanLokasi locations={locations} value={locId} onChange={(e) => onLocId(e.target.value)}>
             <option value="0">Semua lokasi</option>
           </PilihanLokasi>

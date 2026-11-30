@@ -171,7 +171,53 @@ type kueriPapan struct {
 	args []interface{}
 }
 
-// ambilItemPapan menjalankan query dengan kolom: no, nama, kadar, berat, tanggal (boleh NULL), keterangan.
+// KodeLokasi: kode singkat asal barang di laporan (KPJ, DNY, BO). Lokasi lain diberi kode otomatis dari huruf namanya.
+func KodeLokasi(nama string) string {
+	n := strings.ToLower(strings.TrimSpace(nama))
+	switch {
+	case strings.Contains(n, "kepanjen"):
+		return "KPJ"
+	case strings.Contains(n, "dinoyo"):
+		return "DNY"
+	case strings.Contains(n, "back office") || n == "bo":
+		return "BO"
+	}
+	// otomatis: huruf pertama dan konsonan berikutnya, maksimal tiga huruf
+	var kode []rune
+	for i, r := range strings.ToUpper(n) {
+		if r < 'A' || r > 'Z' {
+			continue
+		}
+		if i == 0 || !strings.ContainsRune("AIUEO", r) {
+			kode = append(kode, r)
+		}
+		if len(kode) == 3 {
+			break
+		}
+	}
+	if len(kode) == 0 {
+		return "?"
+	}
+	return string(kode)
+}
+
+// denganAsal menyaring query papan menurut lokasi asal barang (kolom = "i.origin_location_id" atau "s.origin_location_id");
+// loc kosong berarti semua lokasi. Syarat disisipkan sebelum ORDER BY, dan parameternya menyusul parameter yang sudah ada.
+func denganAsal(k kueriPapan, loc, kolom string) kueriPapan {
+	if loc == "" {
+		return k
+	}
+	i := strings.LastIndex(k.sql, " ORDER BY ")
+	if i < 0 {
+		return k
+	}
+	return kueriPapan{
+		sql:  k.sql[:i] + " AND " + kolom + " = ?" + k.sql[i:],
+		args: append(append([]interface{}{}, k.args...), loc),
+	}
+}
+
+// ambilItemPapan menjalankan query dengan kolom: no, nama, kadar, berat, tanggal (boleh NULL), keterangan, nama lokasi asal.
 func ambilItemPapan(db *sql.DB, k kueriPapan) ([]itemPapan, error) {
 	rows, err := db.Query(k.sql, k.args...)
 	if err != nil {
@@ -180,15 +226,15 @@ func ambilItemPapan(db *sql.DB, k kueriPapan) ([]itemPapan, error) {
 	defer rows.Close()
 	var out []itemPapan
 	for rows.Next() {
-		var no, nama, karat, ket string
+		var no, nama, karat, ket, asal string
 		var berat float64
 		var tgl sql.NullTime
-		if err := rows.Scan(&no, &nama, &karat, &berat, &tgl, &ket); err != nil {
+		if err := rows.Scan(&no, &nama, &karat, &berat, &tgl, &ket, &asal); err != nil {
 			return nil, err
 		}
-		teks := nama
+		teks := "[" + KodeLokasi(asal) + "] " + nama
 		if no != "" {
-			teks = no + " " + nama
+			teks = "[" + KodeLokasi(asal) + "] " + no + " " + nama
 		}
 		if karat != "" {
 			teks += " " + karat
@@ -290,10 +336,11 @@ func papanKolom(db *sql.DB, kode, judul, warna string, tahap []string, sumber []
 
 // TabelProgressProduksi: progress cuci, lebur, dan service dalam tiga tabel papan kolom (satu per proses, tahapnya berbeda).
 // Barang yang masih berjalan sekarang selalu tampil; barang yang sudah selesai tampil bila selesainya pada periode.
-func TabelProgressProduksi(db *sql.DB, dari, sampai string) ([]models.TabelLaporan, error) {
+// loc (opsional) menyaring menurut lokasi asal barang; tiap barang diberi kode asalnya (KPJ, DNY, BO).
+func TabelProgressProduksi(db *sql.DB, dari, sampai, loc string) ([]models.TabelLaporan, error) {
 	var hasil []models.TabelLaporan
-	for _, buat := range []func(*sql.DB, string, string) (models.TabelLaporan, error){papanCuci, papanLebur, papanService} {
-		t, err := buat(db, dari, sampai)
+	for _, buat := range []func(*sql.DB, string, string, string) (models.TabelLaporan, error){papanCuci, papanLebur, papanService} {
+		t, err := buat(db, dari, sampai, loc)
 		if err != nil {
 			return nil, err
 		}
@@ -302,64 +349,70 @@ func TabelProgressProduksi(db *sql.DB, dari, sampai string) ([]models.TabelLapor
 	return hasil, nil
 }
 
-func papanCuci(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+// sqlAsalItem: nama lokasi asal barang (kolom ketujuh query papan).
+const sqlAsalItem = `(SELECT l.name FROM locations l WHERE l.id = i.origin_location_id)`
+
+func papanCuci(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error) {
 	const sudahKirim = `(x.weight_before IS NOT NULL OR (w.status = 'proses' AND NOT EXISTS (SELECT 1 FROM washing_job_items x0 WHERE x0.job_id = w.id)))`
 	const dariJob = ` FROM items i
 		JOIN washing_jobs w ON w.id = i.washing_job_id AND w.is_void = FALSE
 		LEFT JOIN washing_job_items x ON x.job_id = w.id AND x.item_id = i.id
 		WHERE i.is_void = FALSE AND i.status = 'cuci' AND `
+	const kol = "i.origin_location_id"
 	tahap := []string{"Di antrean", "Pekerjaan dibuat (belum dikirim)", "Dikirim ke pencuci (sedang dicuci)", "Selesai"}
 	sumber := [][]kueriPapan{
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, ''
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, '', ` + sqlAsalItem + `
 		   FROM washing_queue_items q JOIN items i ON i.id = q.item_id
-		   WHERE i.is_void = FALSE AND i.status = 'cuci' AND i.washing_job_id IS NULL ORDER BY q.queued_date, i.id`, nil}},
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, w.start_date, CONCAT('cuci #', w.id)` +
-			dariJob + `NOT ` + sudahKirim + ` ORDER BY w.start_date, i.id`, nil}},
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), IFNULL(x.weight_before, i.weight_gram),
+		   WHERE i.is_void = FALSE AND i.status = 'cuci' AND i.washing_job_id IS NULL ORDER BY q.queued_date, i.id`, nil}, loc, kol)},
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, w.start_date, CONCAT('cuci #', w.id), ` + sqlAsalItem +
+			dariJob + `NOT ` + sudahKirim + ` ORDER BY w.start_date, i.id`, nil}, loc, kol)},
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), IFNULL(x.weight_before, i.weight_gram),
 		          IF(x.weight_before IS NULL, w.washer_sent_date, COALESCE(x.sent_date, w.washer_sent_date)),
-		          IF(x.weight_before IS NULL, IFNULL(w.washer_name,''), COALESCE(NULLIF(x.washer_name,''), IFNULL(w.washer_name,'')))` +
-			dariJob + sudahKirim + ` ORDER BY 5, i.id`, nil}},
+		          IF(x.weight_before IS NULL, IFNULL(w.washer_name,''), COALESCE(NULLIF(x.washer_name,''), IFNULL(w.washer_name,''))), ` + sqlAsalItem +
+			dariJob + sudahKirim + ` ORDER BY 5, i.id`, nil}, loc, kol)},
 		{
-			{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, NULL, 'menunggu konfirmasi BO'
-			   FROM items i WHERE i.is_void = FALSE AND i.status = 'kembali' AND i.kembali_jenis = 'cuci_selesai' ORDER BY i.id`, nil},
-			{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), m.weight_gram, m.transaction_date, 'diterima BO'
+			denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, NULL, 'menunggu konfirmasi BO', ` + sqlAsalItem + `
+			   FROM items i WHERE i.is_void = FALSE AND i.status = 'kembali' AND i.kembali_jenis = 'cuci_selesai' ORDER BY i.id`, nil}, loc, kol),
+			denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), m.weight_gram, m.transaction_date, 'diterima BO', ` + sqlAsalItem + `
 			   FROM stock_movements m JOIN items i ON i.id = m.item_id
 			   WHERE m.is_void = FALSE AND m.category = 'cucian' AND m.transaction_date BETWEEN ? AND ? ORDER BY m.transaction_date, m.id`,
-				[]interface{}{dari, sampai}},
+				[]interface{}{dari, sampai}}, loc, kol),
 		},
 	}
 	return papanKolom(db, "progress_cuci", "Progress Cuci", WarnaCuci, tahap, sumber)
 }
 
-func papanLebur(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+func papanLebur(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error) {
 	const dariBatch = ` FROM items i JOIN melt_batches b ON b.id = i.melt_id AND b.is_void = FALSE
 		WHERE i.is_void = FALSE AND i.jenis <> 'hasil_lebur' AND `
+	const kol = "i.origin_location_id"
 	tahap := []string{"Di antrean", "Sedang dilebur", "Leburan kotor", "Cukim (selesai)"}
 	sumber := [][]kueriPapan{
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, ''
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, '', ` + sqlAsalItem + `
 		   FROM melt_queue_items q JOIN items i ON i.id = q.item_id
-		   WHERE i.is_void = FALSE AND i.status = 'lebur' AND i.melt_id IS NULL ORDER BY q.queued_date, i.id`, nil}},
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.start_date, CONCAT('batch #', b.id)` +
-			dariBatch + `b.status = 'proses' ORDER BY b.start_date, i.id`, nil}},
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.leburan_date, CONCAT('batch #', b.id)` +
-			dariBatch + `b.status = 'leburan_kotor' ORDER BY b.leburan_date, i.id`, nil}},
-		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.cukim_date, CONCAT('batch #', b.id)` +
+		   WHERE i.is_void = FALSE AND i.status = 'lebur' AND i.melt_id IS NULL ORDER BY q.queued_date, i.id`, nil}, loc, kol)},
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.start_date, CONCAT('batch #', b.id), ` + sqlAsalItem +
+			dariBatch + `b.status = 'proses' ORDER BY b.start_date, i.id`, nil}, loc, kol)},
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.leburan_date, CONCAT('batch #', b.id), ` + sqlAsalItem +
+			dariBatch + `b.status = 'leburan_kotor' ORDER BY b.leburan_date, i.id`, nil}, loc, kol)},
+		{denganAsal(kueriPapan{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.cukim_date, CONCAT('batch #', b.id), ` + sqlAsalItem +
 			dariBatch + `b.status IN ('cukim','terjual') AND b.cukim_date BETWEEN ? AND ? ORDER BY b.cukim_date, i.id`,
-			[]interface{}{dari, sampai}}},
+			[]interface{}{dari, sampai}}, loc, kol)},
 	}
 	return papanKolom(db, "progress_lebur", "Progress Lebur", WarnaLebur, tahap, sumber)
 }
 
-func papanService(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+func papanService(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error) {
 	pilih := func(status, kolomTgl string, periode bool) kueriPapan {
-		q := `SELECT IFNULL(s.job_no,''), s.item_name, IFNULL(s.karat,''), s.weight_gram, s.` + kolomTgl + `, ''
+		q := `SELECT IFNULL(s.job_no,''), s.item_name, IFNULL(s.karat,''), s.weight_gram, s.` + kolomTgl + `, '',
+		      (SELECT l.name FROM locations l WHERE l.id = s.origin_location_id)
 		      FROM service_jobs s WHERE s.is_void = FALSE AND s.status IN (` + status + `)`
 		var args []interface{}
 		if periode {
 			q += ` AND s.` + kolomTgl + ` BETWEEN ? AND ?`
 			args = []interface{}{dari, sampai}
 		}
-		return kueriPapan{q + ` ORDER BY s.` + kolomTgl + `, s.id`, args}
+		return denganAsal(kueriPapan{q + ` ORDER BY s.` + kolomTgl + `, s.id`, args}, loc, "s.origin_location_id")
 	}
 	tahap := []string{"Diterima (di toko)", "Dikirim ke BO", "Di BO", "Diservis", "Kembali ke BO", "Dioper ke toko / siap diambil", "Diambil pelanggan"}
 	sumber := [][]kueriPapan{

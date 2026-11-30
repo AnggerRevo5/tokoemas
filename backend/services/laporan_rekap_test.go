@@ -56,3 +56,30 @@ func TestPDFPapanKolomBarisBaru(t *testing.T) {
 		t.Error("bukan PDF")
 	}
 }
+
+func TestKodeLokasi(t *testing.T) {
+	cases := map[string]string{
+		"Kepanjen": "KPJ", "Toko Kepanjen": "KPJ", "Mall Dinoyo": "DNY", "Back Office": "BO", "BO": "BO",
+		"Pecinan": "PCN", "": "?",
+	}
+	for in, want := range cases {
+		if got := KodeLokasi(in); got != want {
+			t.Errorf("KodeLokasi(%q) = %q, seharusnya %q", in, got, want)
+		}
+	}
+}
+
+func TestDenganAsal(t *testing.T) {
+	k := kueriPapan{sql: "SELECT 1 FROM items i WHERE i.x = ? ORDER BY i.id", args: []interface{}{"a"}}
+	if g := denganAsal(k, "", "i.origin_location_id"); g.sql != k.sql || len(g.args) != 1 {
+		t.Error("tanpa lokasi query tidak boleh berubah")
+	}
+	g := denganAsal(k, "3", "i.origin_location_id")
+	want := "SELECT 1 FROM items i WHERE i.x = ? AND i.origin_location_id = ? ORDER BY i.id"
+	if g.sql != want || len(g.args) != 2 || g.args[0] != "a" || g.args[1] != "3" {
+		t.Errorf("hasil salah: %q %v", g.sql, g.args)
+	}
+	if len(k.args) != 1 {
+		t.Error("argumen asli tidak boleh berubah")
+	}
+}

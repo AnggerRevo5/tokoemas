@@ -123,7 +123,7 @@ func siapkanLaporan(c *gin.Context, db *sql.DB) (string, string, []models.TabelL
 		case "progress_produksi":
 			// tiga tabel (cuci, lebur, service) dengan tahap yang berbeda
 			var ts []models.TabelLaporan
-			ts, err = services.TabelProgressProduksi(db, dari, sampai)
+			ts, err = services.TabelProgressProduksi(db, dari, sampai, loc)
 			if err != nil {
 				utils.Gagal(c, err)
 				return "", "", nil, false
