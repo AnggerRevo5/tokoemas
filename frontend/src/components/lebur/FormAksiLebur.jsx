@@ -112,6 +112,8 @@ export default function FormAksiLebur({ aksi, batch, onMulai, onSelesai, onError
                 {KARAT.map((n) => (
                   <option key={n} value={`${n}K`}>{n}K</option>
                 ))}
+                <option value="925">925 (perak)</option>
+                <option value="999">999 (perak)</option>
               </select>
             </div>
             <div>

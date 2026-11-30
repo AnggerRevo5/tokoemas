@@ -106,6 +106,24 @@ func LeburKembali(db *sql.DB) gin.HandlerFunc {
 
 // ---------- OWNER: KONFIRMASI BARANG KEMBALI DARI PJ ----------
 
+// bahanBatchLebur: bahan barang sumber batch lebur ("emas" bila tidak terbaca).
+func bahanBatchLebur(tx *sql.Tx, batchID int) string {
+	var bahan string
+	if err := tx.QueryRow("SELECT bahan FROM items WHERE melt_id = ? AND jenis <> 'hasil_lebur' LIMIT 1", batchID).Scan(&bahan); err != nil || bahan == "" {
+		return "emas"
+	}
+	return bahan
+}
+
+// wariskanBahanBatch: hasil lebur (leburan kotor, cukim) berbahan sama dengan barang sumbernya, supaya perak tidak tercatat sebagai emas.
+func wariskanBahanBatch(tx *sql.Tx, batchID int, itemID int64) error {
+	if bahanBatchLebur(tx, batchID) != "perak" {
+		return nil
+	}
+	_, err := tx.Exec("UPDATE items SET bahan = 'perak' WHERE id = ?", itemID)
+	return err
+}
+
 func LeburMulai(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cl, ok := middleware.HanyaAdminOwner(c)
@@ -388,14 +406,15 @@ func LeburBuatBatch(db *sql.DB) gin.HandlerFunc {
 
 		var modal, berat float64
 		catatan := map[string]bool{}
+		bahanBatch := queued[ids[0]].Bahan
 		for _, id := range ids {
 			it := items[id]
 			if it.Status != "lebur" || it.Location != boID || services.TanpaGram(it.Jenis) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%s tidak memenuhi syarat untuk dibentuk menjadi batch", it.Name)})
 				return
 			}
-			if queued[id].Bahan != "emas" {
-				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%s bukan barang emas yang dapat dilebur", it.Name)})
+			if queued[id].Bahan != bahanBatch {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "emas dan perak tidak boleh dilebur dalam satu batch; pisahkan menurut bahannya"})
 				return
 			}
 			modal += queued[id].Harga
@@ -550,6 +569,10 @@ func LeburCatatLeburan(db *sql.DB) gin.HandlerFunc {
 			utils.Gagal(c, err)
 			return
 		}
+		if err := wariskanBahanBatch(tx, id, itemID); err != nil {
+			utils.Gagal(c, err)
+			return
+		}
 		if _, err := tx.Exec(
 			`UPDATE melt_batches SET status = 'leburan_kotor', cut_weight = ?, cut_note = ?, leburan_weight = ?,
 			        leburan_date = ?, leburan_by = ?, leburan_item_id = ? WHERE id = ?`,
@@ -584,15 +607,6 @@ func LeburCatatCukim(db *sql.DB) gin.HandlerFunc {
 		if err := c.ShouldBindJSON(&req); err != nil || req.CukimWeight <= 0 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "isi berat cukim"})
 			return
-		}
-		karat := sql.NullString{}
-		if strings.TrimSpace(req.Karat) != "" {
-			k, ok := utils.NormalKarat(req.Karat)
-			if !ok {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "kadar harus 1K sampai 24K"})
-				return
-			}
-			karat = sql.NullString{String: k, Valid: true}
 		}
 		tgl, ok := utils.ParseTanggal(c, req.Date)
 		if !ok {
@@ -630,6 +644,25 @@ func LeburCatatCukim(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 
+		// kadar cukim: emas 1K-24K, perak 925 atau 999; boleh kosong
+		karat := sql.NullString{}
+		if k := strings.TrimSpace(req.Karat); k != "" {
+			if bahanBatchLebur(tx, id) == "perak" {
+				if k != "925" && k != "999" {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "kadar perak harus 925 atau 999"})
+					return
+				}
+				karat = sql.NullString{String: k, Valid: true}
+			} else {
+				nk, ok := utils.NormalKarat(k)
+				if !ok {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "kadar harus 1K sampai 24K"})
+					return
+				}
+				karat = sql.NullString{String: nk, Valid: true}
+			}
+		}
+
 		note := strings.TrimSpace(req.Note)
 		if _, err := tx.Exec(services.SQLStokItem, boID, "out", "murnikan", "Leburan kotor", leburan, "",
 			"Dimurnikan jadi cukim", tgl, cl.UserID, leburanItem.Int64); err != nil {
@@ -643,6 +676,10 @@ func LeburCatatCukim(db *sql.DB) gin.HandlerFunc {
 		cukimID, err := services.BuatItemHasil(tx, "Cukim", karat, req.CukimWeight, boID, tgl, note,
 			cl.UserID, "bersih", modal, int64(id), "cukim")
 		if err != nil {
+			utils.Gagal(c, err)
+			return
+		}
+		if err := wariskanBahanBatch(tx, id, cukimID); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
