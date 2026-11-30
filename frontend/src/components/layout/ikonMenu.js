@@ -27,6 +27,8 @@ export const IKON_MENU = {
   cuci: Droplets,
   lebur: Flame,
   service: Wrench,
+  riwayat_kas: Wallet,
+  riwayat_talangan: ArrowLeftRight,
   riwayat_pj: History,
   laporan: FileText,
   hutang: HandCoins,
@@ -39,6 +41,7 @@ export const IKON_GRUP = {
   dashboard: LayoutDashboard,
   transaksi: ArrowLeftRight,
   produksi: Factory,
+  riwayat: History,
   keuangan: Landmark,
   pengaturan: Settings,
 }

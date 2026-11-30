@@ -8,7 +8,7 @@ import PenjualanDariKas from '../components/transaksi/PenjualanDariKas'
 import CardGadai from '../components/barang/CardGadai'
 import FilterKas, { FILTER_KAS_KOSONG } from '../components/transaksi/FilterKas'
 
-export default function Transaksi({ jenis, me }) {
+export default function Transaksi({ jenis, me, hanyaRiwayat = false }) {
   const isKas = jenis === 'kas'
   const bisaVoid = me.role === 'super_admin'
 
@@ -114,11 +114,11 @@ export default function Transaksi({ jenis, me }) {
   return (
     <div>
       <Pesan error={error} info={info} />
-      {me.role !== 'super_admin' && (
+      {!hanyaRiwayat && me.role !== 'super_admin' && (
         <p className="muted">Transaksi baru tetap bisa diinput. Edit atau pembatalan data yang sudah tercatat hanya bisa dilakukan Super Admin.</p>
       )}
 
-      <FormTransaksi
+      {!hanyaRiwayat && <FormTransaksi
         jenis={jenis}
         me={me}
         locations={locations}
@@ -133,10 +133,21 @@ export default function Transaksi({ jenis, me }) {
           muat()
         }}
         onError={setError}
-      />
+      />}
 
-      <div className="card" style={{ marginTop: 16 }}>
+      <div className="card" style={{ marginTop: hanyaRiwayat ? 0 : 16 }}>
         <h3>Riwayat{lokasi ? ` - ${lokasi.name}` : ''}</h3>
+
+        {hanyaRiwayat && me.role !== 'cabang' && (
+          <div className="form-grid" style={{ marginBottom: 12 }}>
+            <div>
+              <label>Lokasi</label>
+              <select value={locId} onChange={(e) => { setLocId(Number(e.target.value)); setLimit(200) }}>
+                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
 
         {isKas && (
           <FilterKas

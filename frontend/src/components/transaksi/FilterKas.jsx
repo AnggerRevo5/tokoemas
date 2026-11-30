@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { rupiah, hariIni, awalBulan } from '../../utils/format'
+import TombolFilter from '../common/TombolFilter'
 
 export const FILTER_KAS_KOSONG = { dari: '', sampai: '', arah: '', kelompok: '', metode: '', q: '', batal: false }
 
@@ -32,6 +33,7 @@ const PERIODE = [
 // filter: nilai saat ini; onUbah(sebagian): ubah sebagian filter; onReset(); ringkas = { masuk, keluar }.
 export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
   const [cari, setCari] = useState(filter.q)
+  const [bukaFilter, setBukaFilter] = useState(false)
 
   // pencarian teks ditunda sebentar supaya tidak memanggil server di tiap ketukan
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
   }, [filter.q])
 
   const aktif = JSON.stringify(filter) !== JSON.stringify(FILTER_KAS_KOSONG)
+  const jumlahTambahan = [filter.arah, filter.kelompok, filter.metode, filter.q, filter.batal].filter(Boolean).length
 
   return (
     <div className="panel-aksi" style={{ marginBottom: 16 }}>
@@ -59,6 +62,20 @@ export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
           <label>Sampai tanggal</label>
           <input type="date" value={filter.sampai} onChange={(e) => onUbah({ sampai: e.target.value })} />
         </div>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>
+        {PERIODE.map(([label, hitung]) => (
+          <button key={label} type="button" className="mini" onClick={() => { const [d, s] = hitung(); onUbah({ dari: d, sampai: s }) }}>
+            {label}
+          </button>
+        ))}
+        <TombolFilter buka={bukaFilter} onUbah={setBukaFilter} jumlah={jumlahTambahan} />
+        {aktif && <button type="button" className="mini" onClick={onReset}>Reset filter</button>}
+      </div>
+
+      <div hidden={!bukaFilter} style={{ marginTop: 12 }}>
+      <div className="form-grid">
         <div>
           <label>Arus</label>
           <select value={filter.arah} onChange={(e) => onUbah({ arah: e.target.value })}>
@@ -88,18 +105,10 @@ export default function FilterKas({ filter, onUbah, onReset, ringkas }) {
           <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Contoh: Pecinan" />
         </div>
       </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>
-        {PERIODE.map(([label, hitung]) => (
-          <button key={label} type="button" className="mini" onClick={() => { const [d, s] = hitung(); onUbah({ dari: d, sampai: s }) }}>
-            {label}
-          </button>
-        ))}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 0 8px' }}>
-          <input type="checkbox" checked={filter.batal} onChange={(e) => onUbah({ batal: e.target.checked })} />
-          Termasuk yang dibatalkan
-        </label>
-        {aktif && <button type="button" className="mini" onClick={onReset}>Reset filter</button>}
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
+        <input type="checkbox" checked={filter.batal} onChange={(e) => onUbah({ batal: e.target.checked })} />
+        Termasuk yang dibatalkan
+      </label>
       </div>
 
       <div className="total-bar">

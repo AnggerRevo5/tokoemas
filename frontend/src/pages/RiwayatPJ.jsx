@@ -12,6 +12,8 @@ const JENIS = [
   ['talangan', 'Talangan'],
 ]
 const LABEL_JENIS = { cuci: 'Cuci', lebur: 'Lebur', service: 'Service', talangan: 'Talangan' }
+// warna per jenis: cuci biru, lebur oranye, service hijau, talangan abu-abu
+const KELAS_JENIS = { cuci: 'tag info', lebur: 'tag warn', service: 'tag in', talangan: 'tag gray' }
 
 const waktuTeks = (w) => new Date(w).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -82,7 +84,7 @@ export default function RiwayatPJ() {
             {rows.map((r) => (
               <tr key={r.id}>
                 <td>{waktuTeks(r.waktu)}</td>
-                <td>{LABEL_JENIS[r.jenis] || r.jenis}</td>
+                <td><span className={KELAS_JENIS[r.jenis] || 'tag gray'}>{LABEL_JENIS[r.jenis] || r.jenis}</span></td>
                 <td>{r.aksi}</td>
                 <td>#{r.ref}</td>
                 <td>{r.detail || '-'}</td>

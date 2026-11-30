@@ -22,8 +22,9 @@ export const DESKRIPSI_ROLE = {
 // kelompok menu di sidebar (urutan tampil)
 const GRUP_MENU = [
   { kode: 'dashboard', judul: 'Dashboard', menu: ['dashboard'] },
-  { kode: 'transaksi', judul: 'Transaksi', menu: ['kas', 'stok', 'riwayat_stok', 'talangan'] },
-  { kode: 'produksi', judul: 'Produksi', menu: ['cuci', 'lebur', 'service', 'riwayat_pj'] },
+  { kode: 'transaksi', judul: 'Transaksi', menu: ['kas', 'stok', 'talangan'] },
+  { kode: 'produksi', judul: 'Produksi', menu: ['cuci', 'lebur', 'service'] },
+  { kode: 'riwayat', judul: 'Riwayat', menu: ['riwayat_kas', 'riwayat_stok', 'riwayat_talangan', 'riwayat_pj'] },
   { kode: 'keuangan', judul: 'Keuangan', menu: ['hutang', 'investor', 'labarugi', 'laporan'] },
   { kode: 'pengaturan', judul: 'Pengaturan', menu: ['akun'] },
 ]
@@ -36,13 +37,22 @@ export function menuUntuk(role) {
     ['dashboard', 'Dashboard'],
     ['kas', 'Kas'],
     ['stok', 'Stok'],
-    ['riwayat_stok', 'Riwayat Stok'],
     ['talangan', 'Talangan'],
+    ['riwayat_stok', 'Riwayat Stok'],
     ['cuci', 'Cuci'],
     ['service', 'Service'],
   ]
   if (role !== 'cabang') {
-    menu.push(['lebur', 'Lebur'], ['laporan', 'Laporan'], ['hutang', 'Hutang'], ['investor', 'Investor'], ['labarugi', 'Laba Rugi'])
+    menu.push(
+      ['lebur', 'Lebur'],
+      ['riwayat_kas', 'Riwayat Kas'],
+      ['riwayat_talangan', 'Riwayat Talangan'],
+      ['riwayat_pj', 'Riwayat PJ'],
+      ['laporan', 'Laporan'],
+      ['hutang', 'Hutang'],
+      ['investor', 'Investor'],
+      ['labarugi', 'Laba Rugi'],
+    )
   }
   if (role === 'super_admin') {
     menu.push(['akun', 'Akun'])

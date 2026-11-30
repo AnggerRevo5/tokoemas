@@ -4,6 +4,7 @@ import { gram, hariIni, awalBulan } from '../utils/format'
 import { labelKategori } from '../constants/kategori'
 import Pesan from '../components/common/Pesan'
 import BarisKosong from '../components/common/BarisKosong'
+import TombolFilter from '../components/common/TombolFilter'
 
 const KOSONG = { dari: '', sampai: '', arah: '', kelompok: '', q: '' }
 const KELOMPOK = [
@@ -34,6 +35,7 @@ export default function RiwayatStok({ me }) {
   const [limit, setLimit] = useState(200)
   const [data, setData] = useState({ rows: [], masuk_pcs: 0, keluar_pcs: 0, masuk_gram: 0, keluar_gram: 0, ada_lagi: false })
   const [error, setError] = useState('')
+  const [bukaFilter, setBukaFilter] = useState(false)
 
   useEffect(() => {
     api('/locations').then(setLocations).catch((e) => setError(e.message))
@@ -62,6 +64,7 @@ export default function RiwayatStok({ me }) {
   }, [locId, filter, limit])
 
   const aktif = JSON.stringify(filter) !== JSON.stringify(KOSONG)
+  const jumlahTambahan = [!isCabang && locId !== '0', filter.arah, filter.kelompok, filter.q].filter(Boolean).length
 
   return (
     <div>
@@ -69,6 +72,28 @@ export default function RiwayatStok({ me }) {
       <div className="card">
         <h3>Riwayat Pergerakan Stok</h3>
         <div className="panel-aksi" style={{ marginBottom: 16 }}>
+          <div className="form-grid">
+            <div>
+              <label>Dari tanggal</label>
+              <input type="date" value={filter.dari} onChange={(e) => ubah({ dari: e.target.value })} />
+            </div>
+            <div>
+              <label>Sampai tanggal</label>
+              <input type="date" value={filter.sampai} onChange={(e) => ubah({ sampai: e.target.value })} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            {PERIODE.map(([label, hitung]) => (
+              <button key={label} type="button" className="mini" onClick={() => { const [d, s] = hitung(); ubah({ dari: d, sampai: s }) }}>
+                {label}
+              </button>
+            ))}
+            <TombolFilter buka={bukaFilter} onUbah={setBukaFilter} jumlah={jumlahTambahan} />
+            {(aktif || locId !== (isCabang ? String(me.location_id) : '0')) && (
+              <button type="button" className="mini" onClick={() => { setFilter(KOSONG); setCari(''); setLimit(200); if (!isCabang) setLocId('0') }}>Reset filter</button>
+            )}
+          </div>
+          <div hidden={!bukaFilter} style={{ marginTop: 12 }}>
           <div className="form-grid">
             {!isCabang && (
               <div>
@@ -79,14 +104,6 @@ export default function RiwayatStok({ me }) {
                 </select>
               </div>
             )}
-            <div>
-              <label>Dari tanggal</label>
-              <input type="date" value={filter.dari} onChange={(e) => ubah({ dari: e.target.value })} />
-            </div>
-            <div>
-              <label>Sampai tanggal</label>
-              <input type="date" value={filter.sampai} onChange={(e) => ubah({ sampai: e.target.value })} />
-            </div>
             <div>
               <label>Arus</label>
               <select value={filter.arah} onChange={(e) => ubah({ arah: e.target.value })}>
@@ -107,13 +124,6 @@ export default function RiwayatStok({ me }) {
               <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Contoh: Cincin, BP Pecinan" />
             </div>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 12 }}>
-            {PERIODE.map(([label, hitung]) => (
-              <button key={label} type="button" className="mini" onClick={() => { const [d, s] = hitung(); ubah({ dari: d, sampai: s }) }}>
-                {label}
-              </button>
-            ))}
-            {aktif && <button type="button" className="mini" onClick={() => { setFilter(KOSONG); setCari(''); setLimit(200) }}>Reset filter</button>}
           </div>
           <div className="total-bar">
             <span>Masuk: <b className="utama">{data.masuk_pcs}</b> pcs, {gram(data.masuk_gram)} g</span>
