@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api } from '../../services/api'
+import { api, unduh } from '../../services/api'
+import { Download } from 'lucide-react'
 import { hariIni, gram, toggleId } from '../../utils/format'
 import { STATUS_CUCI } from '../../constants/cuci'
 import { AnimatePresence } from 'motion/react'
@@ -110,6 +111,14 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     }
   }
 
+  async function unduhLaporan() {
+    try {
+      await unduh('/cuci/laporan/pdf?bagian=proses', `laporan_cuci_proses_${hariIni()}.pdf`)
+    } catch (err) {
+      onError(err.message)
+    }
+  }
+
   function mulaiInput() {
     onMulai()
     setAntrian(terpilih.map((r) => r.id))
@@ -193,6 +202,12 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
       </p>
 
       <p className="muted">Mengikuti filter di Daftar Cuci di atas. {tampilItems.length} barang.</p>
+      {items.some(siapCuci) && (
+        <button type="button" className="mini" onClick={unduhLaporan} style={{ marginBottom: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Download size={14} aria-hidden="true" />
+          Unduh laporan PDF (per pencuci)
+        </button>
+      )}
 
       <div className="table-wrap">
         <table>

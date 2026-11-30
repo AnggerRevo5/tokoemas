@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { api } from '../../services/api'
+import { api, unduh } from '../../services/api'
+import { Download } from 'lucide-react'
 import { hariIni, gram } from '../../utils/format'
 import FilterProduksi, { FILTER_PRODUKSI_KOSONG } from '../common/FilterProduksi'
 import BarisKosong from '../common/BarisKosong'
@@ -59,6 +60,16 @@ export default function AntrianCuci({ rows, locations, role, onSelesai, onError 
     setPilih(berikutnya)
   }
 
+  // laporan PDF antrean: barang yang dicentang, atau seluruh antrean bila tidak ada yang dicentang
+  async function unduhLaporan() {
+    try {
+      const q = pilih.length > 0 ? `&ids=${pilih.join(',')}` : ''
+      await unduh(`/cuci/laporan/pdf?bagian=antrean${q}`, `laporan_cuci_antrean_${hariIni()}.pdf`)
+    } catch (err) {
+      onError(err.message)
+    }
+  }
+
   async function proses(e, batalkan) {
     e.preventDefault()
     setLoading(true)
@@ -92,6 +103,12 @@ export default function AntrianCuci({ rows, locations, role, onSelesai, onError 
         lain sampai dibentuk atau ditarik dari antrean (oleh PJ atau owner). Pekerjaan cuci yang dibatalkan PJ juga kembali ke antrean ini;
         barang baru kembali ke back office setelah ditarik dari antrean.
       </p>
+      {rows.length > 0 && (
+        <button type="button" className="mini" onClick={unduhLaporan} style={{ marginBottom: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Download size={14} aria-hidden="true" />
+          Unduh laporan PDF{pilih.length > 0 ? ` (${pilih.length} barang dipilih)` : ' (semua antrean)'}
+        </button>
+      )}
       <details style={{ marginBottom: 12 }}>
         <summary style={{ cursor: 'pointer' }}>Cari dan filter barang</summary>
         <FilterProduksi f={filter} onUbah={setFilter} locations={locations} labelNama="Nama atau nomor barang" multipleKarat />

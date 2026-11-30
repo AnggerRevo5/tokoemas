@@ -79,6 +79,7 @@ func Setup(r *gin.Engine, db *sql.DB) {
 	auth.POST("/cuci", controllers.CuciMulai(db))
 	auth.GET("/cuci", controllers.CuciList(db))
 	auth.GET("/cuci/antrian", controllers.CuciAntrian(db))
+	auth.GET("/cuci/laporan/pdf", controllers.CuciLaporanPDF(db))
 	auth.POST("/cuci/antrian/batal", controllers.CuciAntrianBatal(db))
 	auth.POST("/cuci/batch", controllers.CuciBuatBatch(db))
 	auth.POST("/cuci/:id/kembali", controllers.CuciKembali(db))
