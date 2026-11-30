@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// keluarTercatatUji mencatat barang KELUAR (barang kita yang dibeli BP) lewat API, belum dikonfirmasi owner.
+// keluarTercatatUji mencatat barang KELUAR (barang kita yang dibeli BP) lewat API; langsung DI_BO.
 func keluarTercatatUji(t *testing.T, a akunUji, harga int64) int {
 	t.Helper()
 	db := dbUji(t)
@@ -22,15 +22,10 @@ func keluarTercatatUji(t *testing.T, a akunUji, harga int64) int {
 	return res.ID
 }
 
-// keluarUji: barang KELUAR yang sudah dikonfirmasi owner (DI_BO), siap masuk penukaran; mengembalikan id talangan.
+// keluarUji: barang KELUAR yang langsung masuk stok BO (DI_BO) tanpa konfirmasi owner, siap masuk penukaran; mengembalikan id talangan.
 func keluarUji(t *testing.T, a akunUji, harga int64) int {
 	t.Helper()
-	id := keluarTercatatUji(t, a, harga)
-	owner := mesinTalangan(dbUji(t), "owner", a.User, 0)
-	if w := panggil(owner, "POST", fmt.Sprintf("/talangan/%d/terima-bo", id), `{}`); w.Code != http.StatusOK {
-		t.Fatalf("terima-bo keluar: %d %s", w.Code, w.Body.String())
-	}
-	return id
+	return keluarTercatatUji(t, a, harga)
 }
 
 type hasilTukar struct {

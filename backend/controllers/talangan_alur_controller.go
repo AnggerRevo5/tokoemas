@@ -305,12 +305,31 @@ func TalanganKeluarCreate(db *sql.DB) gin.HandlerFunc {
 			utils.Gagal(c, err)
 			return
 		}
+		// langsung jadi stok BO (stok kita biasa) tanpa konfirmasi owner; konfirmasi owner hanya di akhir untuk uang
+		boID, ok := idBOTx(c, tx)
+		if !ok {
+			return
+		}
+		b := barisTalangan{ID: int(id), Arah: services.ArahKeluar, Status: services.StTercatat, Nama: req.NamaBarang,
+			Jenis: jenis, Bahan: bahan, Karat: karat, Berat: req.Berat, Harga: req.HargaBeli, BPID: req.BPID, BP: bp}
+		if !pindahStatus(c, tx, b, services.StDiBO, cl.UserID, "otomatis masuk stok back office tanpa konfirmasi") {
+			return
+		}
+		stokID, err := buatItemBO(tx, boID, boID, b, "talangan_keluar", "Barang kita dari "+bp, cl.UserID, nil)
+		if err != nil {
+			utils.Gagal(c, err)
+			return
+		}
+		if _, err := tx.Exec("UPDATE talangan_barang SET stok_id = ? WHERE id = ?", stokID, id); err != nil {
+			utils.Gagal(c, err)
+			return
+		}
 		services.CatatAudit(tx, middleware.Meta(c), "talangan_keluar_baru", "talangan_barang", id, req)
 		if err := tx.Commit(); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
-		c.JSON(http.StatusCreated, gin.H{"id": id, "message": "barang kita dari " + bp + " tercatat, menunggu konfirmasi owner di back office"})
+		c.JSON(http.StatusCreated, gin.H{"id": id, "message": "barang kita dari " + bp + " tercatat dan langsung masuk stok back office"})
 	}
 }
 

@@ -26,12 +26,14 @@ export const KELAS_STATUS = {
 export const LABEL_UANG = {
   BELUM_BAYAR: 'Belum dibayar',
   DI_TANGAN_PJ: 'Uang di tangan PJ',
+  MENUNGGU_OWNER: 'Menunggu konfirmasi owner',
   MASUK_KAS_BO: 'Sudah masuk kas BO',
 }
 
 export const KELAS_UANG = {
   BELUM_BAYAR: 'tag warn',
   DI_TANGAN_PJ: 'tag info',
+  MENUNGGU_OWNER: 'tag warn',
   MASUK_KAS_BO: 'tag in',
 }
 

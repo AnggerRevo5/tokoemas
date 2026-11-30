@@ -489,10 +489,12 @@ func BarangNotif(db *sql.DB) gin.HandlerFunc {
 				 WHERE is_void = FALSE AND status = 'dikirim' AND (kirim_ke_location_id IS NOT NULL OR bp_nama IS NOT NULL)`,
 			).Scan(&keluar)
 		}
-		// pekerjaan menunggu owner: penjualan penadah yang belum dikonfirmasi dan barang talangan yang dibawa PJ ke BO
+		// pekerjaan menunggu owner: penjualan penadah yang belum dikonfirmasi, uang penukaran talangan yang menunggu dipastikan masuk,
+		// dan sisa barang talangan lama yang belum dikonfirmasi (alur lama sebelum langsung masuk BO)
 		var penadahMenunggu, talanganMenunggu int
 		if cl.Role == "owner" || cl.Role == "super_admin" {
-			db.QueryRow("SELECT COUNT(*) FROM talangan_barang WHERE status = 'KIRIM_BO' OR (arah = 'KELUAR' AND status = 'TERCATAT')").Scan(&talanganMenunggu)
+			db.QueryRow(`SELECT (SELECT COUNT(*) FROM talangan_barang WHERE status = 'KIRIM_BO' OR (arah = 'KELUAR' AND status = 'TERCATAT'))
+			   + (SELECT COUNT(*) FROM talangan_tukar WHERE status_uang = 'MENUNGGU_OWNER')`).Scan(&talanganMenunggu)
 			db.QueryRow("SELECT COUNT(*) FROM penadah_sales WHERE is_void = FALSE AND konfirmasi = FALSE").Scan(&penadahMenunggu)
 		}
 		c.JSON(http.StatusOK, gin.H{"menunggu": menunggu, "belum_sampai": belum, "keluar": keluar,

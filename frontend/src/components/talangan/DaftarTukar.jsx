@@ -8,7 +8,7 @@ import BarisKosong from '../common/BarisKosong'
 const nominalSeharusnya = (t) => (t.koreksi_alasan && t.nominal_bayar > 0 ? t.nominal_bayar : Math.abs(t.saldo))
 
 // Daftar penukaran dan pembayarannya. Cara 1: PJ terima uang lalu setor ke BO. Cara 2: transfer langsung ke/dari BO.
-// Owner dapat mengoreksi nominal dengan alasan. Kas BO baru berubah saat uang benar-benar masuk (setor atau transfer).
+// Owner dapat mengoreksi nominal dengan alasan. PJ hanya mencatat uang; kas BO berubah dan barang LUNAS setelah owner mengonfirmasi uang masuk.
 export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
   const [aksi, setAksi] = useState(null) // { t, jenis: 'terima-pj' | 'setor' | 'transfer' | 'koreksi-nominal' }
   const [nominal, setNominal] = useState('')
@@ -58,7 +58,7 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
     }
   }
 
-  const judulAksi = { 'terima-pj': 'Terima uang di tangan PJ', setor: 'Setor ke back office', transfer: 'Transfer langsung ke BO', 'koreksi-nominal': 'Koreksi nominal' }
+  const judulAksi = { 'terima-pj': 'Terima uang di tangan PJ', setor: 'Setor ke back office', transfer: 'Transfer langsung ke BO', 'konfirmasi-uang': 'Konfirmasi uang masuk', 'koreksi-nominal': 'Koreksi nominal' }
 
   return (
     <>
@@ -100,7 +100,10 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
                       </>
                     )}
                     {pj && t.status_uang === 'DI_TANGAN_PJ' && <button type="button" className="mini" onClick={() => buka(t, 'setor')}>Setor ke BO</button>}
-                    {owner && (t.status_uang === 'BELUM_BAYAR' || t.status_uang === 'DI_TANGAN_PJ') && t.saldo !== 0 && (
+                    {owner && t.status_uang === 'MENUNGGU_OWNER' && (
+                      <button type="button" className="mini" onClick={() => buka(t, 'konfirmasi-uang')}>Konfirmasi uang</button>
+                    )}
+                    {owner && (t.status_uang === 'BELUM_BAYAR' || t.status_uang === 'DI_TANGAN_PJ' || t.status_uang === 'MENUNGGU_OWNER') && t.saldo !== 0 && (
                       <button type="button" className="mini" onClick={() => buka(t, 'koreksi-nominal')}>Koreksi nominal</button>
                     )}
                     <button type="button" className="mini" onClick={() => lihat(t)}>Rincian</button>
@@ -117,8 +120,13 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
           <p>{aksi.t.bp}: <b>{teksSaldo(aksi.t.saldo, rupiah)}</b></p>
           {aksi.jenis === 'setor' ? (
             <p>
-              Uang <b>{rupiah(aksi.t.nominal_bayar)}</b> {aksi.t.saldo < 0 ? 'keluar dari' : 'disetor ke'} kas back office. Kas BO berubah sekarang dan
-              semua barang penukaran menjadi LUNAS.
+              Uang <b>{rupiah(aksi.t.nominal_bayar)}</b> {aksi.t.saldo < 0 ? 'diserahkan keluar dari' : 'diserahkan ke'} back office. Kas BO baru berubah
+              setelah owner mengonfirmasi.
+            </p>
+          ) : aksi.jenis === 'konfirmasi-uang' ? (
+            <p>
+              Pastikan uang <b>{rupiah(aksi.t.nominal_bayar)}</b> benar-benar {aksi.t.saldo < 0 ? 'sudah keluar dari' : 'sudah masuk ke'} kas back office.
+              Kas BO berubah sekarang dan semua barang penukaran menjadi LUNAS.
             </p>
           ) : (
             <div className="form-grid">
@@ -140,7 +148,7 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
               )}
               <p className="muted span2">
                 {aksi.jenis === 'terima-pj' && 'Kas BO belum berubah sampai uang disetor ke BO.'}
-                {aksi.jenis === 'transfer' && 'Kas BO langsung berubah dan semua barang penukaran menjadi LUNAS. Nominal harus sama dengan saldo.'}
+                {aksi.jenis === 'transfer' && 'Kas BO berubah dan barang menjadi LUNAS setelah owner mengonfirmasi uangnya. Nominal harus sama dengan saldo.'}
                 {aksi.jenis === 'koreksi-nominal' && 'Nominal pembayaran berikutnya harus sama dengan nominal ini, bukan saldo.'}
               </p>
             </div>

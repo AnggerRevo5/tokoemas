@@ -18,6 +18,7 @@ import (
 const (
 	uangBelum    = "BELUM_BAYAR"
 	uangPJ       = "DI_TANGAN_PJ"
+	uangMenunggu = "MENUNGGU_OWNER" // uang sudah diserahkan/ditransfer, menunggu owner memastikan uangnya masuk
 	uangMasuk    = "MASUK_KAS_BO"
 	katKasMasuk  = "talangan_tukar_masuk"
 	katKasKeluar = "talangan_tukar_keluar"
@@ -30,16 +31,17 @@ type tukarKunci struct {
 	StatusUang   string
 	NominalBayar sql.NullInt64
 	Koreksi      string
+	Metode       string
 }
 
 // kunciTukar mengunci baris penukaran (FOR UPDATE) supaya klik ganda atau permintaan serentak
 // diperiksa ulang terhadap status uang yang terbaru di dalam transaksi yang sama.
 func kunciTukar(c *gin.Context, tx *sql.Tx, id int) (t tukarKunci, ok bool) {
-	var koreksi sql.NullString
+	var koreksi, metode sql.NullString
 	err := tx.QueryRow(
-		`SELECT x.id, bp.nama, CAST(x.saldo AS SIGNED), x.status_uang, CAST(x.nominal_bayar AS SIGNED), x.koreksi_alasan
+		`SELECT x.id, bp.nama, CAST(x.saldo AS SIGNED), x.status_uang, CAST(x.nominal_bayar AS SIGNED), x.koreksi_alasan, x.metode_bayar
 		 FROM talangan_tukar x JOIN bp_cabang bp ON bp.id = x.cabang_id WHERE x.id = ? FOR UPDATE`, id).
-		Scan(&t.ID, &t.BP, &t.Saldo, &t.StatusUang, &t.NominalBayar, &koreksi)
+		Scan(&t.ID, &t.BP, &t.Saldo, &t.StatusUang, &t.NominalBayar, &koreksi, &metode)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusNotFound, gin.H{"error": "penukaran tidak ditemukan"})
 		return t, false
@@ -48,7 +50,7 @@ func kunciTukar(c *gin.Context, tx *sql.Tx, id int) (t tukarKunci, ok bool) {
 		utils.Gagal(c, err)
 		return t, false
 	}
-	t.Koreksi = koreksi.String
+	t.Koreksi, t.Metode = koreksi.String, metode.String
 	return t, true
 }
 
@@ -179,7 +181,7 @@ func TukarTerimaPJ(db *sql.DB) gin.HandlerFunc {
 	}
 }
 
-// TukarSetorBO: cara 1 lanjutan, PJ menyetor ke BO (MASUK_KAS_BO): kas BO berubah dan barang LUNAS.
+// TukarSetorBO: cara 1 lanjutan, PJ menyerahkan uang ke BO (MENUNGGU_OWNER). Kas BO baru berubah saat owner mengonfirmasi.
 func TukarSetorBO(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cl, ok := middleware.HanyaPeran(c, "pj", "super_admin")
@@ -204,18 +206,20 @@ func TukarSetorBO(db *sql.DB) gin.HandlerFunc {
 			konflikUang(c, t, uangPJ)
 			return
 		}
-		if !masukKasBO(c, tx, t, t.NominalBayar.Int64, "tunai", "via PJ", cl) {
+		if _, err := tx.Exec("UPDATE talangan_tukar SET status_uang = ? WHERE id = ?", uangMenunggu, id); err != nil {
+			utils.Gagal(c, err)
 			return
 		}
+		services.CatatAudit(tx, middleware.Meta(c), "talangan_tukar_setor", "talangan_tukar", int64(id), gin.H{"nominal": t.NominalBayar.Int64, "oleh": cl.UserID})
 		if err := tx.Commit(); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "kas BO diperbarui, barang penukaran LUNAS"})
+		c.JSON(http.StatusOK, gin.H{"message": "uang diserahkan ke back office, menunggu konfirmasi owner"})
 	}
 }
 
-// TukarBayarTransfer: cara 2, transfer langsung ke/dari BO. Kas BO langsung berubah dan barang LUNAS.
+// TukarBayarTransfer: cara 2, transfer langsung ke/dari BO (MENUNGGU_OWNER). Kas BO dan status LUNAS menunggu konfirmasi owner.
 // no_referensi boleh kosong; penukaran seperti itu ditandai tanpa_bukti agar owner bisa mengecek.
 func TukarBayarTransfer(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -249,18 +253,62 @@ func TukarBayarTransfer(db *sql.DB) gin.HandlerFunc {
 		if !periksaNominal(c, t, req.Nominal) {
 			return
 		}
-		if _, err := tx.Exec("UPDATE talangan_tukar SET metode_bayar = 'transfer', no_referensi = ? WHERE id = ?", strings.TrimSpace(req.NoReferensi), id); err != nil {
+		if _, err := tx.Exec("UPDATE talangan_tukar SET metode_bayar = 'transfer', no_referensi = ?, nominal_bayar = ?, status_uang = ? WHERE id = ?",
+			strings.TrimSpace(req.NoReferensi), req.Nominal, uangMenunggu, id); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
-		if !masukKasBO(c, tx, t, req.Nominal, "transfer", "transfer", cl) {
+		services.CatatAudit(tx, middleware.Meta(c), "talangan_tukar_transfer", "talangan_tukar", int64(id), gin.H{"nominal": req.Nominal, "oleh": cl.UserID})
+		if err := tx.Commit(); err != nil {
+			utils.Gagal(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "transfer tercatat, menunggu konfirmasi owner"})
+	}
+}
+
+// TukarKonfirmasiUang: satu-satunya konfirmasi owner di alur penukaran. Owner memastikan uang sudah masuk (atau keluar) kas BO:
+// kas BO berubah dan semua barang penukaran LUNAS.
+func TukarKonfirmasiUang(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		cl, ok := middleware.HanyaPeran(c, "owner", "super_admin")
+		if !ok {
+			return
+		}
+		id, ok := utils.IDParam(c)
+		if !ok {
+			return
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			utils.Gagal(c, err)
+			return
+		}
+		defer tx.Rollback()
+		t, ok := kunciTukar(c, tx, id)
+		if !ok {
+			return
+		}
+		if t.StatusUang != uangMenunggu || !t.NominalBayar.Valid {
+			konflikUang(c, t, uangMenunggu)
+			return
+		}
+		metode := "tunai"
+		if t.Metode == "transfer" {
+			metode = "transfer"
+		}
+		if !masukKasBO(c, tx, t, t.NominalBayar.Int64, metode, "dikonfirmasi owner", cl) {
+			return
+		}
+		if _, err := tx.Exec("UPDATE talangan_tukar SET dikonfirmasi_oleh = ? WHERE id = ?", cl.UserID, id); err != nil {
+			utils.Gagal(c, err)
 			return
 		}
 		if err := tx.Commit(); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "kas BO diperbarui, barang penukaran LUNAS"})
+		c.JSON(http.StatusOK, gin.H{"message": "uang dikonfirmasi, kas BO diperbarui, barang penukaran LUNAS"})
 	}
 }
 
@@ -291,7 +339,7 @@ func TukarKoreksiNominal(db *sql.DB) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		if t.StatusUang != uangBelum && t.StatusUang != uangPJ {
+		if t.StatusUang != uangBelum && t.StatusUang != uangPJ && t.StatusUang != uangMenunggu {
 			c.JSON(http.StatusConflict, gin.H{"error": "uang penukaran sudah masuk kas BO atau tidak ada yang perlu dibayar; tidak bisa dikoreksi"})
 			return
 		}

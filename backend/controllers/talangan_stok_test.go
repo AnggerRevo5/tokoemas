@@ -39,14 +39,6 @@ func masukDiBO(t *testing.T, a akunUji, harga int64) (id, stokID int) {
 	t.Helper()
 	db := dbUji(t)
 	id = masukUji(t, a, harga)
-	pj := mesinTalangan(db, "pj", a.User, 0)
-	owner := mesinTalangan(db, "owner", a.User, 0)
-	if w := panggil(pj, "POST", fmt.Sprintf("/talangan/%d/kirim-bo", id), `{}`); w.Code != http.StatusOK {
-		t.Fatalf("kirim-bo: %s", w.Body.String())
-	}
-	if w := panggil(owner, "POST", fmt.Sprintf("/talangan/%d/terima-bo", id), `{}`); w.Code != http.StatusOK {
-		t.Fatalf("terima-bo: %s", w.Body.String())
-	}
 	db.QueryRow("SELECT stok_id FROM talangan_barang WHERE id = ?", id).Scan(&stokID)
 	return id, stokID
 }
@@ -272,8 +264,8 @@ func TestBarangTalanganHanyaBolehDicuciBukanDilebur(t *testing.T) {
 	}
 }
 
-// owner melihat badge bila ada barang talangan berstatus KIRIM_BO yang menunggu konfirmasinya
-func TestNotifOwnerTalanganKirimBO(t *testing.T) {
+// owner melihat badge bila ada uang penukaran talangan yang menunggu konfirmasinya
+func TestNotifOwnerTalanganUangMenunggu(t *testing.T) {
 	db := dbUji(t)
 	a := akunDariDB(t, db)
 	hitung := func(role string) int {
@@ -285,19 +277,19 @@ func TestNotifOwnerTalanganKirimBO(t *testing.T) {
 		return n.TalanganMenunggu
 	}
 	awal := hitung("owner")
-	id := masukUji(t, a, 150000)
+	tukar, _ := tukarBPBayar(t, a)
 	if hitung("owner") != awal {
-		t.Error("status TALANGAN belum menunggu owner, badge tidak boleh naik")
+		t.Error("uang belum diserahkan, badge tidak boleh naik")
 	}
-	panggil(mesinTalangan(db, "pj", a.User, 0), "POST", fmt.Sprintf("/talangan/%d/kirim-bo", id), `{}`)
+	panggil(mesinTalangan(db, "pj", a.User, 0), "POST", pathTukar(tukar, "transfer"), `{"nominal":300000,"no_referensi":"N1"}`)
 	if hitung("owner") != awal+1 {
 		t.Errorf("badge owner = %d, seharusnya %d", hitung("owner"), awal+1)
 	}
 	if hitung("cabang") != 0 {
 		t.Error("akun cabang tidak boleh mendapat badge talangan")
 	}
-	panggil(mesinTalangan(db, "owner", a.User, 0), "POST", fmt.Sprintf("/talangan/%d/terima-bo", id), `{}`)
+	panggil(mesinTalangan(db, "owner", a.User, 0), "POST", pathTukar(tukar, "konfirmasi-uang"), `{}`)
 	if hitung("owner") != awal {
-		t.Errorf("setelah diterima badge harus turun ke %d, dapat %d", awal, hitung("owner"))
+		t.Errorf("setelah dikonfirmasi badge harus turun ke %d, dapat %d", awal, hitung("owner"))
 	}
 }
