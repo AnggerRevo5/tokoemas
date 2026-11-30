@@ -172,11 +172,11 @@ func TabelStok(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error
 	t := models.TabelLaporan{
 		Kode:  "stok",
 		Judul: "Riwayat Stok",
-		Kolom: []string{"Tanggal", "Lokasi", "Arah", "Kategori", "Barang", "Kadar", "Berat (g)", "Catatan", "Diinput oleh"},
-		Tipe:  []string{"teks", "teks", "teks", "teks", "teks", "teks", "gram", "teks", "teks"},
+		Kolom: []string{"Tanggal", "Lokasi", "Arah", "Kategori", "Barang", "Kadar", "Pcs", "Berat (g)", "Catatan", "Diinput oleh"},
+		Tipe:  []string{"teks", "teks", "teks", "teks", "teks", "teks", "angka", "gram", "teks", "teks"},
 	}
 	q := `SELECT m.transaction_date, l.name, m.direction, m.category, m.item_name, IFNULL(m.karat,''),
-	             m.weight_gram, IFNULL(m.note,''), IFNULL(u.username,'')
+	             m.qty, m.weight_gram * m.qty, IFNULL(m.note,''), IFNULL(u.username,'')
 	      FROM stock_movements m
 	      JOIN locations l ON l.id = m.location_id
 	      LEFT JOIN users u ON u.id = m.created_by
@@ -193,27 +193,29 @@ func TabelStok(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error
 	}
 	defer rows.Close()
 
-	var masuk, keluar float64
+	var masuk, keluar, pcsMasuk, pcsKeluar float64
 	for rows.Next() {
 		var tgl time.Time
 		var lok, arah, kat, item, karat, note, user string
-		var berat float64
-		if err := rows.Scan(&tgl, &lok, &arah, &kat, &item, &karat, &berat, &note, &user); err != nil {
+		var qty, berat float64
+		if err := rows.Scan(&tgl, &lok, &arah, &kat, &item, &karat, &qty, &berat, &note, &user); err != nil {
 			return t, err
 		}
 		if arah == "in" {
 			masuk += berat
+			pcsMasuk += qty
 		} else {
 			keluar += berat
+			pcsKeluar += qty
 		}
-		t.Baris = append(t.Baris, []interface{}{fmtTgl(tgl), lok, LabelArah(arah), labelK(kat), item, karat, berat, note, user})
+		t.Baris = append(t.Baris, []interface{}{fmtTgl(tgl), lok, LabelArah(arah), labelK(kat), item, karat, qty, berat, note, user})
 	}
 	t.Baris = append(t.Baris,
-		[]interface{}{"TOTAL MASUK", "", "", "", "", "", masuk, "", ""},
-		[]interface{}{"TOTAL KELUAR", "", "", "", "", "", keluar, "", ""},
-		[]interface{}{"Sisa Saldo", "", "", "", "", "", masuk - keluar, "", ""},
+		[]interface{}{"TOTAL MASUK", "", "", "", "", "", pcsMasuk, masuk, "", ""},
+		[]interface{}{"TOTAL KELUAR", "", "", "", "", "", pcsKeluar, keluar, "", ""},
+		[]interface{}{"SISA BARANG", "", "", "", "", "", pcsMasuk - pcsKeluar, masuk - keluar, "", ""},
 	)
-	t.Tebal = []int{len(t.Baris) - 2, len(t.Baris) - 1}
+	t.Tebal = []int{len(t.Baris) - 3, len(t.Baris) - 2, len(t.Baris) - 1}
 	return t, nil
 }
 
