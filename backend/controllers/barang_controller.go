@@ -589,11 +589,25 @@ func BarangList(db *sql.DB) gin.HandlerFunc {
 			dari += " AND i.location_id = ?"
 			args = append(args, loc)
 		}
+		// jumlah per kategori konfirmasi dihitung dari lokasi yang dipilih saja (tidak terpengaruh filter lain)
+		dariKategori := dari
+		argsKategori := append([]interface{}{}, args...)
 		if s := c.Query("status"); s == "dikirim" {
 			dari += " AND i.status IN ('dikirim','kembali')"
 		} else if s != "" && s != "semua" {
 			dari += " AND i.status = ?"
 			args = append(args, s)
+		}
+		// kategori barang yang menunggu konfirmasi (status dikirim): hasil cuci, batal lebur, kiriman dari toko, atau oper ke toko/BP
+		switch c.Query("kategori") {
+		case "cuci":
+			dari += " AND i.status = 'kembali' AND i.kembali_jenis IN ('cuci_selesai','cuci_batal')"
+		case "lebur":
+			dari += " AND i.status = 'kembali' AND i.kembali_jenis = 'lebur_batal'"
+		case "cabang":
+			dari += " AND i.status = 'dikirim' AND i.kirim_ke_location_id IS NULL AND IFNULL(i.bp_nama,'') = ''"
+		case "oper":
+			dari += " AND i.status = 'dikirim' AND (i.kirim_ke_location_id IS NOT NULL OR IFNULL(i.bp_nama,'') <> '')"
 		}
 		switch j := c.Query("jenis"); j {
 		case "hasil_lebur", "susuk", "tempat_perhiasan", "kotak_perhiasan":
@@ -717,7 +731,19 @@ func BarangList(db *sql.DB) gin.HandlerFunc {
 			}
 			out = append(out, r)
 		}
+		var nCuci, nLebur, nCabang, nOper int
+		if err := db.QueryRow(
+			`SELECT IFNULL(SUM(i.status = 'kembali' AND i.kembali_jenis IN ('cuci_selesai','cuci_batal')),0),
+			        IFNULL(SUM(i.status = 'kembali' AND i.kembali_jenis = 'lebur_batal'),0),
+			        IFNULL(SUM(i.status = 'dikirim' AND i.kirim_ke_location_id IS NULL AND IFNULL(i.bp_nama,'') = ''),0),
+			        IFNULL(SUM(i.status = 'dikirim' AND (i.kirim_ke_location_id IS NOT NULL OR IFNULL(i.bp_nama,'') <> '')),0) `+
+				dariKategori+" AND i.status IN ('dikirim','kembali')", argsKategori...,
+		).Scan(&nCuci, &nLebur, &nCabang, &nOper); err != nil {
+			utils.Gagal(c, err)
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"rows": out, "jumlah": jumlah, "ditampilkan": len(out), "ada_lagi": len(out) < jumlah, "batas": batas,
-			"total_gram": totalGram, "total_gram_perak": totalPerak, "total_beli": totalBeli, "total_jual": totalJual})
+			"total_gram": totalGram, "total_gram_perak": totalPerak, "total_beli": totalBeli, "total_jual": totalJual,
+			"kategori_jumlah": gin.H{"cuci": nCuci, "lebur": nLebur, "cabang": nCabang, "oper": nOper}})
 	}
 }

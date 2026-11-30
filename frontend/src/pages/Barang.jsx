@@ -19,6 +19,14 @@ import FormTukarTambah from '../components/barang/FormTukarTambah'
 
 const LANGKAH_MUAT = 200
 
+// kategori barang yang menunggu konfirmasi (status "Dalam perjalanan"): [kode, label]
+const KATEGORI_KONFIRMASI = [
+  ['cuci', 'Barang cuci'],
+  ['lebur', 'Barang lebur'],
+  ['cabang', 'Kiriman dari toko'],
+  ['oper', 'Oper ke toko / BP'],
+]
+
 export default function Barang({ me, onUbah }) {
   const isCabang = me.role === 'cabang'
   const bisaEdit = me.role === 'super_admin'
@@ -30,6 +38,7 @@ export default function Barang({ me, onUbah }) {
   const [jenisF, setJenisF] = useState('semua')
   const [asal, setAsal] = useState('semua')
   const [talanganF, setTalanganF] = useState('semua')
+  const [kategoriF, setKategoriF] = useState('semua')
   const [cari, setCari] = useState('')
   const [kadar, setKadar] = useState('')
   const [beratMin, setBeratMin] = useState('')
@@ -75,6 +84,7 @@ export default function Barang({ me, onUbah }) {
     if (jenisF !== 'semua') p.set('jenis', jenisF)
     if (asal !== 'semua') p.set('asal', asal)
     if (talanganF !== 'semua') p.set('talangan', talanganF)
+    if (status === 'dikirim' && kategoriF !== 'semua') p.set('kategori', kategoriF)
     if (bakiF) p.set('baki_id', bakiF)
     if (cari.trim()) p.set('q', cari.trim())
     if (kadar) p.set('karat', kadar)
@@ -102,7 +112,7 @@ export default function Barang({ me, onUbah }) {
       .then((d) => setGadaiMap(Object.fromEntries(d.flatMap((x) => x.barang.map((b) => [b.item_id, x])))))
       .catch(() => {})
     api('/barang/notif').then(setNotif).catch(() => {})
-  }, [locId, status, jenisF, asal, talanganF, cari, kadar, beratMin, beratMax, tanggalMasukDari, tanggalMasukSampai, bakiF, batas])
+  }, [locId, status, kategoriF, jenisF, asal, talanganF, cari, kadar, beratMin, beratMax, tanggalMasukDari, tanggalMasukSampai, bakiF, batas])
 
   useEffect(() => {
     muat()
@@ -256,6 +266,7 @@ export default function Barang({ me, onUbah }) {
         status={status}
         onStatus={(v) => {
           setStatus(v)
+          setKategoriF('semua')
           setPilih({}) // status berbeda tidak bisa diproses bersamaan
           setBatas(LANGKAH_MUAT)
         }}
@@ -297,6 +308,27 @@ export default function Barang({ me, onUbah }) {
         }}
         data={data}
       />
+
+      {status === 'dikirim' && (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span className="muted">Kategori:</span>
+            <button type="button" className={kategoriF === 'semua' ? 'mini primary-fill' : 'mini'} onClick={() => { setKategoriF('semua'); setBatas(LANGKAH_MUAT) }}>
+              Semua
+            </button>
+            {KATEGORI_KONFIRMASI.map(([kode, label]) => (
+              <button
+                key={kode}
+                type="button"
+                className={kategoriF === kode ? 'mini primary-fill' : 'mini'}
+                onClick={() => { setKategoriF(kode); setPilih({}); setBatas(LANGKAH_MUAT) }}
+              >
+                {label} ({data.kategori_jumlah?.[kode] ?? 0})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <PanelBaki
         baki={baki.rows}
