@@ -58,7 +58,7 @@ export default function FormAksiCuci({ aksi, itemJob, onMulai, onSelesai, onErro
     aksi.jenis === 'batal'
       ? 'Ya, batalkan'
       : aksi.jenis === 'kembali'
-        ? 'Ya, kembalikan ke back office'
+        ? 'Ya, kembalikan ke antrean'
         : 'Kirim ke pencuci'
 
   return (
@@ -119,9 +119,9 @@ export default function FormAksiCuci({ aksi, itemJob, onMulai, onSelesai, onErro
       {aksi.jenis === 'kembali' && (
         <>
           <div>
-            Batalkan cuci #{aksi.id} dan kembalikan {aksi.sisa} barang yang belum selesai ke back office.
-            Owner lalu mengonfirmasi penerimaannya. Barang yang sudah selesai tidak terpengaruh. Tulis
-            alasannya:
+            Batalkan cuci #{aksi.id} dan kembalikan {aksi.sisa} barang yang belum selesai ke antrean cuci.
+            Untuk memasukkannya kembali ke back office, tarik barang dari antrean. Barang yang sudah selesai
+            tidak terpengaruh. Tulis alasannya:
           </div>
           <div className="form-grid">
             <div>

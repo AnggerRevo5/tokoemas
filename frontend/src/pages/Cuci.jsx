@@ -11,7 +11,7 @@ import FilterProduksi, { FILTER_PRODUKSI_KOSONG, paramProduksi } from '../compon
 export default function Cuci({ me }) {
   const isCabang = me.role === 'cabang'
   const bisaCatat = me.role === 'pj' || me.role === 'super_admin'
-  const bisaVoid = me.role === 'super_admin'
+  const bisaVoid = me.role === 'pj' || me.role === 'super_admin'
 
   const [filter, setFilter] = useState('aktif')
   const [fp, setFp] = useState(FILTER_PRODUKSI_KOSONG)
@@ -137,7 +137,8 @@ export default function Cuci({ me }) {
           dikirim dan menimbang tiap barang (berat awal). Saat barang kembali, PJ menimbang lagi (berat sesudah)
           dan mencatat susutnya. Barang yang
           selesai dikembalikan ke back office dengan berat terbaru, lalu owner mengonfirmasi sudah diterima.
-          Kalau tidak jadi dicuci, PJ bisa membatalkan dan mengembalikan barang yang belum selesai.
+          Kalau tidak jadi dicuci, PJ bisa membatalkan; barang yang belum selesai kembali ke antrean cuci, dan baru
+          kembali ke back office setelah ditarik dari antrean.
         </p>
 
         <FilterProduksi f={fp} onUbah={setFp} locations={locations} tampilAsal={!isCabang} multipleKarat

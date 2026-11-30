@@ -501,7 +501,7 @@ func CucianNotif(db *sql.DB) gin.HandlerFunc {
 // batalkan pekerjaan cuci (hanya kalau belum ada barang yang selesai)
 func CuciVoid(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaSuperAdmin(c)
+		_, ok := middleware.HanyaPeran(c, "pj", "super_admin")
 		if !ok {
 			return
 		}

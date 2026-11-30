@@ -55,7 +55,7 @@ func LeburKembali(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 		if status != "proses" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "barang sudah dilebur, tidak bisa dikembalikan. Kalau salah input, minta Super Admin membatalkan langkahnya"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "barang sudah dilebur, tidak bisa dikembalikan. Kalau salah input, gunakan Batalkan langkah"})
 			return
 		}
 
@@ -664,11 +664,11 @@ func LeburCatatCukim(db *sql.DB) gin.HandlerFunc {
 	}
 }
 
-// ---------- BATALKAN LANGKAH TERAKHIR (Super Admin) ----------
+// ---------- BATALKAN LANGKAH TERAKHIR (PJ atau Super Admin) ----------
 
 func LeburUndo(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaSuperAdmin(c)
+		_, ok := middleware.HanyaPeran(c, "pj", "super_admin")
 		if !ok {
 			return
 		}

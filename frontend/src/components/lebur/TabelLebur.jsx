@@ -81,7 +81,7 @@ export default function TabelLebur({ batches, bisaCatat, bisaUndo, onAksi }) {
                 )}{' '}
                 {bisaCatat && b.status === 'proses' && (
                   <button type="button" className="mini" onClick={() => onAksi('kembali', b)}>
-                    Tidak jadi, kembalikan
+                    Tidak jadi, kembalikan ke antrean
                   </button>
                 )}
                 {bisaCatat && b.status === 'leburan_kotor' && (

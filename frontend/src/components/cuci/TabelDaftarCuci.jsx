@@ -82,7 +82,7 @@ export default function TabelDaftarCuci({
               <td>
                 {bisaCatat && (r.status === 'menunggu' || r.status === 'proses') && r.sisa > 0 && (
                   <button type="button" className="mini" onClick={() => onAksi('kembali', r)}>
-                    Batalkan, kembalikan ke back office
+                    Batalkan, kembalikan ke antrean
                   </button>
                 )}{' '}
                 {bisaVoid && (r.status === 'menunggu' || r.status === 'proses') && r.sisa === r.qty && (

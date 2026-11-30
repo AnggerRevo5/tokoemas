@@ -11,7 +11,7 @@ import FilterProduksi, { FILTER_PRODUKSI_KOSONG, paramProduksi } from '../compon
 
 export default function Lebur({ me }) {
   const bisaCatat = me.role === 'pj' || me.role === 'super_admin'
-  const bisaUndo = me.role === 'super_admin'
+  const bisaUndo = me.role === 'pj' || me.role === 'super_admin'
   const bisaKonfirmasi = me.role === 'owner' || me.role === 'super_admin'
 
   const [filter, setFilter] = useState('berjalan')

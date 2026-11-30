@@ -54,7 +54,7 @@ export default function FormAksiLebur({ aksi, batch, onMulai, onSelesai, onError
   }
 
   const label =
-    aksi.jenis === 'undo' ? 'Ya, batalkan' : aksi.jenis === 'kembali' ? 'Ya, kembalikan ke back office' : 'Simpan'
+    aksi.jenis === 'undo' ? 'Ya, batalkan' : aksi.jenis === 'kembali' ? 'Ya, kembalikan ke antrean' : 'Simpan'
 
   return (
     <FormAksi
@@ -124,8 +124,8 @@ export default function FormAksiLebur({ aksi, batch, onMulai, onSelesai, onError
       {aksi.jenis === 'kembali' && (
         <>
           <div>
-            <b>Lebur #{aksi.id}: tidak jadi dilebur.</b> Semua barang kembali tersedia di stok back office.
-            Tulis alasannya:
+            <b>Lebur #{aksi.id}: tidak jadi dilebur.</b> Semua barang kembali ke antrean lebur.
+            Untuk memasukkannya kembali ke back office, tarik barang dari antrean. Tulis alasannya:
           </div>
           <div className="form-grid">
             <div>
