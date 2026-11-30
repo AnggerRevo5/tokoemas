@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"toko-emas/models"
@@ -81,7 +82,7 @@ func tambahTotal(m map[string]*totalRekap, kel string, pcs, berat float64) {
 func TabelHarianBarang(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error) {
 	t := models.TabelLaporan{
 		Kode:  "harian_barang",
-		Judul: "Barang In dan Out (rincian harian)",
+		Judul: "Barang IN dan OUT",
 		Kolom: []string{"Tanggal", "Jenis", "Lokasi", "Barang", "Kadar", "Pcs", "Berat (g)", "Catatan"},
 		Tipe:  []string{"teks", "teks", "teks", "teks", "teks", "angka", "gram", "teks"},
 	}
@@ -157,119 +158,191 @@ func isiBarisTotal(t *models.TabelLaporan, label string, tt *totalRekap, warna s
 	t.Tebal = append(t.Tebal, len(t.Baris)-1)
 }
 
-// TabelBulananBarang: rekap per tanggal dan jenis (pcs dan berat), berwarna, dengan total per jenis untuk seluruh periode.
-func TabelBulananBarang(db *sql.DB, dari, sampai, loc string) (models.TabelLaporan, error) {
-	t := models.TabelLaporan{
-		Kode:  "bulanan_barang",
-		Judul: "Barang In dan Out (rekap per hari)",
-		Kolom: []string{"Tanggal", "Jenis", "Pcs", "Berat (g)"},
-		Tipe:  []string{"teks", "teks", "angka", "gram"},
-	}
-	q := `SELECT m.transaction_date, ` + sqlKelompokRekap + ` AS kel, SUM(m.qty), SUM(m.weight_gram * m.qty)
-	      FROM stock_movements m
-	      WHERE m.is_void = FALSE AND m.transaction_date BETWEEN ? AND ?` + sqlSyaratRekap
-	args := []interface{}{dari, sampai}
-	if loc != "" {
-		q += " AND m.location_id = ?"
-		args = append(args, loc)
-	}
-	q += " GROUP BY m.transaction_date, kel ORDER BY m.transaction_date, FIELD(kel,'beli','talangan','jual','penadah')"
-	rows, err := db.Query(q, args...)
+// itemPapan: satu barang pada papan kolom progress.
+type itemPapan struct {
+	teks  string
+	berat float64
+}
+
+type kueriPapan struct {
+	sql  string
+	args []interface{}
+}
+
+// ambilItemPapan menjalankan query dengan kolom: no, nama, kadar, berat, tanggal (boleh NULL), keterangan.
+func ambilItemPapan(db *sql.DB, k kueriPapan) ([]itemPapan, error) {
+	rows, err := db.Query(k.sql, k.args...)
 	if err != nil {
-		return t, err
+		return nil, err
 	}
 	defer rows.Close()
-
-	total := map[string]*totalRekap{}
+	var out []itemPapan
 	for rows.Next() {
-		var tgl time.Time
-		var kel string
-		var pcs, berat float64
-		if err := rows.Scan(&tgl, &kel, &pcs, &berat); err != nil {
-			return t, err
+		var no, nama, karat, ket string
+		var berat float64
+		var tgl sql.NullTime
+		if err := rows.Scan(&no, &nama, &karat, &berat, &tgl, &ket); err != nil {
+			return nil, err
 		}
-		tambahTotal(total, kel, pcs, berat)
-		t.Baris = append(t.Baris, []interface{}{fmtTgl(tgl), labelKelompokRekap[kel], pcs, berat})
-		t.Warna = append(t.Warna, warnaKelompokRekap[kel])
+		teks := nama
+		if no != "" {
+			teks = no + " " + nama
+		}
+		if karat != "" {
+			teks += " " + karat
+		}
+		teks += " - " + teksGram(berat)
+		var tambahan []string
+		if tgl.Valid {
+			tambahan = append(tambahan, tgl.Time.Format("02/01"))
+		}
+		if ket != "" {
+			tambahan = append(tambahan, ket)
+		}
+		if len(tambahan) > 0 {
+			teks += " (" + strings.Join(tambahan, ", ") + ")"
+		}
+		out = append(out, itemPapan{teks: teks, berat: berat})
 	}
-	if err := rows.Err(); err != nil {
-		return t, err
+	return out, rows.Err()
+}
+
+func kumpulkan(db *sql.DB, kueri []kueriPapan) ([]itemPapan, error) {
+	var hasil []itemPapan
+	for _, k := range kueri {
+		x, err := ambilItemPapan(db, k)
+		if err != nil {
+			return nil, err
+		}
+		hasil = append(hasil, x...)
 	}
-	tambahBarisTotalRekap(&t, total)
+	return hasil, nil
+}
+
+// papanKolom menyusun tabel "papan kolom": tiap tahap jadi kolom, barang pada tahap itu ditumpuk ke bawah,
+// header memuat jumlah barang, dan baris terakhir memuat total berat per kolom.
+func papanKolom(db *sql.DB, kode, judul, warna string, tahap []string, sumber [][]kueriPapan) (models.TabelLaporan, error) {
+	t := models.TabelLaporan{Kode: kode, Judul: judul}
+	isi := make([][]itemPapan, len(tahap))
+	maks := 0
+	for i, nama := range tahap {
+		x, err := kumpulkan(db, sumber[i])
+		if err != nil {
+			return t, fmt.Errorf("tahap %s: %w", nama, err)
+		}
+		isi[i] = x
+		t.Kolom = append(t.Kolom, fmt.Sprintf("%s (%d)", nama, len(x)))
+		t.Tipe = append(t.Tipe, "teks")
+		if len(x) > maks {
+			maks = len(x)
+		}
+	}
+	for r := 0; r < maks; r++ {
+		baris := make([]interface{}, len(tahap))
+		for i := range tahap {
+			if r < len(isi[i]) {
+				baris[i] = isi[i][r].teks
+			}
+		}
+		t.Baris = append(t.Baris, baris)
+		t.Warna = append(t.Warna, warna)
+	}
+	total := make([]interface{}, len(tahap))
+	for i := range tahap {
+		var b float64
+		for _, it := range isi[i] {
+			b += it.berat
+		}
+		total[i] = "Total: " + teksGram(b)
+	}
+	t.Baris = append(t.Baris, total)
+	t.Warna = append(t.Warna, warna)
+	t.Tebal = append(t.Tebal, len(t.Baris)-1)
 	return t, nil
 }
 
-type tahapProgress struct {
-	kelompok, warna, tahap, sql string
-	args                        int // jumlah parameter tanggal (dari, sampai) yang dibutuhkan: 0 atau 2
+// TabelProgressProduksi: progress cuci, lebur, dan service dalam tiga tabel papan kolom (satu per proses, tahapnya berbeda).
+// Barang yang masih berjalan sekarang selalu tampil; barang yang sudah selesai tampil bila selesainya pada periode.
+func TabelProgressProduksi(db *sql.DB, dari, sampai string) ([]models.TabelLaporan, error) {
+	var hasil []models.TabelLaporan
+	for _, buat := range []func(*sql.DB, string, string) (models.TabelLaporan, error){papanCuci, papanLebur, papanService} {
+		t, err := buat(db, dari, sampai)
+		if err != nil {
+			return nil, err
+		}
+		hasil = append(hasil, t)
+	}
+	return hasil, nil
 }
 
-// TabelProgressProduksi: progress cuci, lebur, dan service. Baris "saat ini" adalah kondisi sekarang;
-// baris "periode" menghitung kejadian pada rentang tanggal.
-func TabelProgressProduksi(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
-	t := models.TabelLaporan{
-		Kode:  "progress_produksi",
-		Judul: "Progress Cuci, Lebur, dan Service",
-		Kolom: []string{"Proses", "Tahap", "Pcs", "Berat (g)"},
-		Tipe:  []string{"teks", "teks", "angka", "gram"},
+func papanCuci(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+	const sudahKirim = `(x.weight_before IS NOT NULL OR (w.status = 'proses' AND NOT EXISTS (SELECT 1 FROM washing_job_items x0 WHERE x0.job_id = w.id)))`
+	const dariJob = ` FROM items i
+		JOIN washing_jobs w ON w.id = i.washing_job_id AND w.is_void = FALSE
+		LEFT JOIN washing_job_items x ON x.job_id = w.id AND x.item_id = i.id
+		WHERE i.is_void = FALSE AND i.status = 'cuci' AND `
+	tahap := []string{"Di antrean", "Pekerjaan dibuat (belum dikirim)", "Dikirim ke pencuci (sedang dicuci)", "Selesai"}
+	sumber := [][]kueriPapan{
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, ''
+		   FROM washing_queue_items q JOIN items i ON i.id = q.item_id
+		   WHERE i.is_void = FALSE AND i.status = 'cuci' AND i.washing_job_id IS NULL ORDER BY q.queued_date, i.id`, nil}},
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, w.start_date, CONCAT('cuci #', w.id)` +
+			dariJob + `NOT ` + sudahKirim + ` ORDER BY w.start_date, i.id`, nil}},
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), IFNULL(x.weight_before, i.weight_gram),
+		          IF(x.weight_before IS NULL, w.washer_sent_date, COALESCE(x.sent_date, w.washer_sent_date)),
+		          IF(x.weight_before IS NULL, IFNULL(w.washer_name,''), COALESCE(NULLIF(x.washer_name,''), IFNULL(w.washer_name,'')))` +
+			dariJob + sudahKirim + ` ORDER BY 5, i.id`, nil}},
+		{
+			{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, NULL, 'menunggu konfirmasi BO'
+			   FROM items i WHERE i.is_void = FALSE AND i.status = 'kembali' AND i.kembali_jenis = 'cuci_selesai' ORDER BY i.id`, nil},
+			{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), m.weight_gram, m.transaction_date, 'diterima BO'
+			   FROM stock_movements m JOIN items i ON i.id = m.item_id
+			   WHERE m.is_void = FALSE AND m.category = 'cucian' AND m.transaction_date BETWEEN ? AND ? ORDER BY m.transaction_date, m.id`,
+				[]interface{}{dari, sampai}},
+		},
 	}
-	tahap := []tahapProgress{
-		{"Cuci", WarnaCuci, "Di antrean (saat ini)",
-			`SELECT COUNT(*), IFNULL(SUM(i.weight_gram),0) FROM washing_queue_items q JOIN items i ON i.id = q.item_id
-			 WHERE i.is_void = FALSE AND i.status = 'cuci' AND i.washing_job_id IS NULL`, 0},
-		{"Cuci", WarnaCuci, "Sedang di pencuci (saat ini)",
-			`SELECT COUNT(*), IFNULL(SUM(IFNULL(x.weight_before, i.weight_gram)),0) FROM items i
-			 JOIN washing_jobs w ON w.id = i.washing_job_id AND w.is_void = FALSE
-			 LEFT JOIN washing_job_items x ON x.job_id = w.id AND x.item_id = i.id
-			 WHERE i.is_void = FALSE AND i.status = 'cuci' AND x.weight_before IS NOT NULL`, 0},
-		{"Cuci", WarnaCuci, "Dikirim ke pencuci (periode)",
-			`SELECT COUNT(*), IFNULL(SUM(x.weight_before),0) FROM washing_job_items x
-			 JOIN washing_jobs w ON w.id = x.job_id AND w.is_void = FALSE
-			 WHERE x.sent_date BETWEEN ? AND ?`, 2},
-		{"Cuci", WarnaCuci, "Selesai dan diterima back office (periode)",
-			`SELECT IFNULL(SUM(m.qty),0), IFNULL(SUM(m.weight_gram * m.qty),0) FROM stock_movements m
-			 WHERE m.is_void = FALSE AND m.category = 'cucian' AND m.transaction_date BETWEEN ? AND ?`, 2},
+	return papanKolom(db, "progress_cuci", "Progress Cuci", WarnaCuci, tahap, sumber)
+}
 
-		{"Lebur", WarnaLebur, "Di antrean (saat ini)",
-			`SELECT COUNT(*), IFNULL(SUM(i.weight_gram),0) FROM melt_queue_items q JOIN items i ON i.id = q.item_id
-			 WHERE i.is_void = FALSE AND i.status = 'lebur' AND i.melt_id IS NULL`, 0},
-		{"Lebur", WarnaLebur, "Sedang dilebur (saat ini)",
-			`SELECT IFNULL(SUM(item_count),0), IFNULL(SUM(source_weight),0) FROM melt_batches WHERE is_void = FALSE AND status = 'proses'`, 0},
-		{"Lebur", WarnaLebur, "Batch lebur dimulai (periode)",
-			`SELECT IFNULL(SUM(item_count),0), IFNULL(SUM(source_weight),0) FROM melt_batches
-			 WHERE is_void = FALSE AND start_date BETWEEN ? AND ?`, 2},
-		{"Lebur", WarnaLebur, "Leburan kotor dicatat (periode)",
-			`SELECT COUNT(*), IFNULL(SUM(leburan_weight),0) FROM melt_batches
-			 WHERE is_void = FALSE AND leburan_date BETWEEN ? AND ?`, 2},
-		{"Lebur", WarnaLebur, "Cukim dicatat (periode)",
-			`SELECT COUNT(*), IFNULL(SUM(cukim_weight),0) FROM melt_batches
-			 WHERE is_void = FALSE AND cukim_date BETWEEN ? AND ?`, 2},
-
-		{"Service", WarnaService, "Masih berjalan (saat ini)",
-			`SELECT COUNT(*), IFNULL(SUM(weight_gram),0) FROM service_jobs WHERE is_void = FALSE AND status <> 'diambil'`, 0},
-		{"Service", WarnaService, "Diterima dari pelanggan (periode)", sqlServicePeriode("received_date"), 2},
-		{"Service", WarnaService, "Dikirim ke back office (periode)", sqlServicePeriode("sent_bo_date"), 2},
-		{"Service", WarnaService, "Diterima back office (periode)", sqlServicePeriode("arrived_bo_date"), 2},
-		{"Service", WarnaService, "Mulai diservis (periode)", sqlServicePeriode("service_start_date"), 2},
-		{"Service", WarnaService, "Selesai diservis (periode)", sqlServicePeriode("service_end_date"), 2},
-		{"Service", WarnaService, "Kembali ke back office (periode)", sqlServicePeriode("returned_bo_date"), 2},
-		{"Service", WarnaService, "Diambil pelanggan (periode)", sqlServicePeriode("pickup_date"), 2},
+func papanLebur(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+	const dariBatch = ` FROM items i JOIN melt_batches b ON b.id = i.melt_id AND b.is_void = FALSE
+		WHERE i.is_void = FALSE AND i.jenis <> 'hasil_lebur' AND `
+	tahap := []string{"Di antrean", "Sedang dilebur", "Leburan kotor", "Cukim (selesai)"}
+	sumber := [][]kueriPapan{
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, q.queued_date, ''
+		   FROM melt_queue_items q JOIN items i ON i.id = q.item_id
+		   WHERE i.is_void = FALSE AND i.status = 'lebur' AND i.melt_id IS NULL ORDER BY q.queued_date, i.id`, nil}},
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.start_date, CONCAT('batch #', b.id)` +
+			dariBatch + `b.status = 'proses' ORDER BY b.start_date, i.id`, nil}},
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.leburan_date, CONCAT('batch #', b.id)` +
+			dariBatch + `b.status = 'leburan_kotor' ORDER BY b.leburan_date, i.id`, nil}},
+		{{`SELECT IFNULL(i.item_no,''), i.item_name, IFNULL(i.karat,''), i.weight_gram, b.cukim_date, CONCAT('batch #', b.id)` +
+			dariBatch + `b.status IN ('cukim','terjual') AND b.cukim_date BETWEEN ? AND ? ORDER BY b.cukim_date, i.id`,
+			[]interface{}{dari, sampai}}},
 	}
-	for _, p := range tahap {
-		var pcs, berat float64
+	return papanKolom(db, "progress_lebur", "Progress Lebur", WarnaLebur, tahap, sumber)
+}
+
+func papanService(db *sql.DB, dari, sampai string) (models.TabelLaporan, error) {
+	pilih := func(status, kolomTgl string, periode bool) kueriPapan {
+		q := `SELECT IFNULL(s.job_no,''), s.item_name, IFNULL(s.karat,''), s.weight_gram, s.` + kolomTgl + `, ''
+		      FROM service_jobs s WHERE s.is_void = FALSE AND s.status IN (` + status + `)`
 		var args []interface{}
-		if p.args == 2 {
+		if periode {
+			q += ` AND s.` + kolomTgl + ` BETWEEN ? AND ?`
 			args = []interface{}{dari, sampai}
 		}
-		if err := db.QueryRow(p.sql, args...).Scan(&pcs, &berat); err != nil {
-			return t, fmt.Errorf("progress %s %s: %w", p.kelompok, p.tahap, err)
-		}
-		t.Baris = append(t.Baris, []interface{}{p.kelompok, p.tahap, pcs, berat})
-		t.Warna = append(t.Warna, p.warna)
+		return kueriPapan{q + ` ORDER BY s.` + kolomTgl + `, s.id`, args}
 	}
-	return t, nil
-}
-
-func sqlServicePeriode(kolom string) string {
-	return `SELECT COUNT(*), IFNULL(SUM(weight_gram),0) FROM service_jobs WHERE is_void = FALSE AND ` + kolom + ` BETWEEN ? AND ?`
+	tahap := []string{"Diterima (di toko)", "Dikirim ke BO", "Di BO", "Diservis", "Kembali ke BO", "Dioper ke toko / siap diambil", "Diambil pelanggan"}
+	sumber := [][]kueriPapan{
+		{pilih(`'di_toko'`, "received_date", false)},
+		{pilih(`'dikirim_bo'`, "sent_bo_date", false)},
+		{pilih(`'di_bo'`, "arrived_bo_date", false)},
+		{pilih(`'diproses'`, "service_start_date", false)},
+		{pilih(`'kembali_bo','selesai'`, "service_end_date", false)},
+		{pilih(`'dikirim_toko','siap_diambil'`, "sent_toko_date", false)},
+		{pilih(`'diambil'`, "pickup_date", true)},
+	}
+	return papanKolom(db, "progress_service", "Progress Service", WarnaService, tahap, sumber)
 }

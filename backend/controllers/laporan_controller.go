@@ -120,10 +120,16 @@ func siapkanLaporan(c *gin.Context, db *sql.DB) (string, string, []models.TabelL
 			t, err = services.TabelStok(db, dari, sampai, loc)
 		case "harian_barang":
 			t, err = services.TabelHarianBarang(db, dari, sampai, loc)
-		case "bulanan_barang":
-			t, err = services.TabelBulananBarang(db, dari, sampai, loc)
 		case "progress_produksi":
-			t, err = services.TabelProgressProduksi(db, dari, sampai)
+			// tiga tabel (cuci, lebur, service) dengan tahap yang berbeda
+			var ts []models.TabelLaporan
+			ts, err = services.TabelProgressProduksi(db, dari, sampai)
+			if err != nil {
+				utils.Gagal(c, err)
+				return "", "", nil, false
+			}
+			hasil = append(hasil, ts...)
+			continue
 		case "cuci":
 			t, err = services.TabelCuci(db, dari, sampai)
 		case "lebur":
