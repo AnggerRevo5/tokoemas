@@ -34,7 +34,7 @@ export default function PratinjauLaporan({ hasil, username }) {
         <div className="card cetak-blok" key={t.kode} style={{ marginTop: 16 }}>
           <h3>{t.judul}</h3>
           <div className="table-wrap">
-            <table className="tetap">
+            <table className={t.kode.startsWith('progress_') ? 'tetap tabel-papan' : 'tetap'}>
               <thead>
                 <tr>
                   {t.kolom.map((k, j) => (
@@ -46,7 +46,7 @@ export default function PratinjauLaporan({ hasil, username }) {
                 {(t.baris || []).map((b, i) => (
                   <tr key={i} className={`${(t.tebal || []).includes(i) ? 'baris-tebal' : ''} ${t.warna && t.warna[i] ? `baris-warna-${t.warna[i]}` : ''}`.trim()}>
                     {b.map((v, j) => {
-                      const kolomBarang = t.kolom[j] === 'Barang'
+                      const kolomBarang = t.kolom[j] === 'Barang' || (typeof v === 'string' && v.includes('\n'))
                       return (
                         <td key={j} className={t.tipe[j] === 'teks' ? '' : 'kanan'}>
                           {kolomBarang ? tampilDaftarBarang(v) : tampil(v, t.tipe[j])}

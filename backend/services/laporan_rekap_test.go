@@ -36,3 +36,23 @@ func TestPDFLaporanBerwarna(t *testing.T) {
 		t.Error("bukan PDF")
 	}
 }
+
+func TestPDFPapanKolomBarisBaru(t *testing.T) {
+	tb := models.TabelLaporan{
+		Kode: "progress_cuci", Judul: "Progress Cuci",
+		Kolom: []string{"Tanggal", "Di antrean (2)", "Dikirim ke pencuci (1)"}, Tipe: []string{"teks", "teks", "teks"},
+		Baris: [][]interface{}{
+			{"30/11/2026", "BRG-0201 cincin 18K - 2.5 g\nBRG-0202 gelang 16K - 3 g", "BRG-0120 kalung 17K - 4 g (Pak Adip)"},
+			{"Tanpa tanggal", nil, nil},
+			{"Total berat", "5.5 g", "4 g"},
+		},
+		Warna: []string{WarnaCuci, WarnaCuci, WarnaCuci}, Tebal: []int{2},
+	}
+	var buf bytes.Buffer
+	if err := BuatPDF("2026-11-30", "2026-11-30", "uji", []models.TabelLaporan{tb}).Output(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(buf.Bytes(), []byte("%PDF")) {
+		t.Error("bukan PDF")
+	}
+}

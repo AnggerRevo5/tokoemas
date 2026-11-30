@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -162,6 +163,7 @@ func isiBarisTotal(t *models.TabelLaporan, label string, tt *totalRekap, warna s
 type itemPapan struct {
 	teks  string
 	berat float64
+	tgl   string // tanggal masuk ke tahap (YYYY-MM-DD); kosong bila tidak tercatat
 }
 
 type kueriPapan struct {
@@ -192,17 +194,14 @@ func ambilItemPapan(db *sql.DB, k kueriPapan) ([]itemPapan, error) {
 			teks += " " + karat
 		}
 		teks += " - " + teksGram(berat)
-		var tambahan []string
-		if tgl.Valid {
-			tambahan = append(tambahan, tgl.Time.Format("02/01"))
-		}
 		if ket != "" {
-			tambahan = append(tambahan, ket)
+			teks += " (" + ket + ")"
 		}
-		if len(tambahan) > 0 {
-			teks += " (" + strings.Join(tambahan, ", ") + ")"
+		tanggal := ""
+		if tgl.Valid {
+			tanggal = tgl.Time.Format("2006-01-02")
 		}
-		out = append(out, itemPapan{teks: teks, berat: berat})
+		out = append(out, itemPapan{teks: teks, berat: berat, tgl: tanggal})
 	}
 	return out, rows.Err()
 }
@@ -219,12 +218,14 @@ func kumpulkan(db *sql.DB, kueri []kueriPapan) ([]itemPapan, error) {
 	return hasil, nil
 }
 
-// papanKolom menyusun tabel "papan kolom": tiap tahap jadi kolom, barang pada tahap itu ditumpuk ke bawah,
-// header memuat jumlah barang, dan baris terakhir memuat total berat per kolom.
+// papanKolom menyusun tabel "papan kolom": kolom pertama Tanggal, lalu satu kolom per tahap. Tiap baris mewakili satu tanggal
+// masuk ke tahap; barang pada tahap dan tanggal itu ditumpuk dalam satu sel (dipisah baris baru). Barang tanpa tanggal masuk ke
+// baris "Tanpa tanggal". Header memuat jumlah barang dan baris terakhir memuat total berat per kolom.
 func papanKolom(db *sql.DB, kode, judul, warna string, tahap []string, sumber [][]kueriPapan) (models.TabelLaporan, error) {
-	t := models.TabelLaporan{Kode: kode, Judul: judul}
+	t := models.TabelLaporan{Kode: kode, Judul: judul, Kolom: []string{"Tanggal"}, Tipe: []string{"teks"}}
 	isi := make([][]itemPapan, len(tahap))
-	maks := 0
+	tanggal := map[string]bool{}
+	adaTanpa := false
 	for i, nama := range tahap {
 		x, err := kumpulkan(db, sumber[i])
 		if err != nil {
@@ -233,27 +234,53 @@ func papanKolom(db *sql.DB, kode, judul, warna string, tahap []string, sumber []
 		isi[i] = x
 		t.Kolom = append(t.Kolom, fmt.Sprintf("%s (%d)", nama, len(x)))
 		t.Tipe = append(t.Tipe, "teks")
-		if len(x) > maks {
-			maks = len(x)
+		for _, it := range x {
+			if it.tgl == "" {
+				adaTanpa = true
+			} else {
+				tanggal[it.tgl] = true
+			}
 		}
 	}
-	for r := 0; r < maks; r++ {
-		baris := make([]interface{}, len(tahap))
+	urut := make([]string, 0, len(tanggal))
+	for d := range tanggal {
+		urut = append(urut, d)
+	}
+	sort.Strings(urut)
+	if adaTanpa {
+		urut = append(urut, "")
+	}
+	for _, d := range urut {
+		label := "Tanpa tanggal"
+		if d != "" {
+			if tt, err := time.Parse("2006-01-02", d); err == nil {
+				label = tt.Format("02/01/2006")
+			}
+		}
+		baris := make([]interface{}, len(tahap)+1)
+		baris[0] = label
 		for i := range tahap {
-			if r < len(isi[i]) {
-				baris[i] = isi[i][r].teks
+			var teks []string
+			for _, it := range isi[i] {
+				if it.tgl == d {
+					teks = append(teks, it.teks)
+				}
+			}
+			if len(teks) > 0 {
+				baris[i+1] = strings.Join(teks, "\n")
 			}
 		}
 		t.Baris = append(t.Baris, baris)
 		t.Warna = append(t.Warna, warna)
 	}
-	total := make([]interface{}, len(tahap))
+	total := make([]interface{}, len(tahap)+1)
+	total[0] = "Total berat"
 	for i := range tahap {
 		var b float64
 		for _, it := range isi[i] {
 			b += it.berat
 		}
-		total[i] = "Total: " + teksGram(b)
+		total[i+1] = teksGram(b)
 	}
 	t.Baris = append(t.Baris, total)
 	t.Warna = append(t.Warna, warna)

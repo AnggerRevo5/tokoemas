@@ -134,14 +134,17 @@ func namaSheet(s string) string {
 	return string(r)
 }
 
-func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool, warna string) int {
-	key := fmt.Sprintf("%s|%v|%s", tipe, tebal, warna)
+func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool, warna string, garis bool) int {
+	key := fmt.Sprintf("%s|%v|%s|%v", tipe, tebal, warna, garis)
 	if id, ok := cache[key]; ok {
 		return id
 	}
 	st := &excelize.Style{
 		Font:      &excelize.Font{Bold: tebal},
 		Alignment: &excelize.Alignment{Vertical: "top", WrapText: true},
+	}
+	if garis {
+		st.Border = garisSel()
 	}
 	if hex := services.WarnaLaporanHex(warna); hex != "" {
 		st.Fill = excelize.Fill{Type: "pattern", Color: []string{hex}, Pattern: 1}
@@ -158,6 +161,15 @@ func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool, 
 	return id
 }
 
+// garisSel: garis tipis di semua sisi sel (dipakai tabel progress agar kolom tahap terlihat terpisah).
+func garisSel() []excelize.Border {
+	var b []excelize.Border
+	for _, sisi := range []string{"left", "right", "top", "bottom"} {
+		b = append(b, excelize.Border{Type: sisi, Color: "#8A8A8A", Style: 1})
+	}
+	return b
+}
+
 func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		dari, sampai, hasil, ok := siapkanLaporan(c, db)
@@ -171,6 +183,12 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 			Font:      &excelize.Font{Bold: true, Color: "#FFFFFF"},
 			Fill:      excelize.Fill{Type: "pattern", Color: []string{"#1F4E3D"}, Pattern: 1},
 			Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
+		})
+		headGarisGaya, _ := f.NewStyle(&excelize.Style{
+			Font:      &excelize.Font{Bold: true, Color: "#FFFFFF"},
+			Fill:      excelize.Fill{Type: "pattern", Color: []string{"#1F4E3D"}, Pattern: 1},
+			Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
+			Border:    garisSel(),
 		})
 		cache := map[string]int{}
 
@@ -188,7 +206,11 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 			for j, k := range t.Kolom {
 				cell, _ := excelize.CoordinatesToCellName(j+1, 3)
 				f.SetCellValue(nama, cell, k)
-				f.SetCellStyle(nama, cell, cell, headGaya)
+				if strings.HasPrefix(t.Kode, "progress_") {
+					f.SetCellStyle(nama, cell, cell, headGarisGaya)
+				} else {
+					f.SetCellStyle(nama, cell, cell, headGaya)
+				}
 				lebar[j] = len([]rune(k))
 			}
 
@@ -207,7 +229,7 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 					if i < len(t.Warna) {
 						warna = t.Warna[i]
 					}
-					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna))
+					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna, strings.HasPrefix(t.Kode, "progress_")))
 					if n := len([]rune(fmt.Sprint(v))); n > lebar[j] {
 						lebar[j] = n
 					}
