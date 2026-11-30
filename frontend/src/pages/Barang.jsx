@@ -55,6 +55,9 @@ export default function Barang({ me, onUbah }) {
   const [baki, setBaki] = useState({ rows: [] })
   const [bakiF, setBakiF] = useState('')
   const [editItem, setEditItem] = useState(null)
+  const [ketItem, setKetItem] = useState(null)
+  const [ketTeks, setKetTeks] = useState('')
+  const [ketLoading, setKetLoading] = useState(false)
   const [pindahItem, setPindahItem] = useState(null)
   const [gadaiItem, setGadaiItem] = useState(null)
   const [jualItem, setJualItem] = useState(null)
@@ -64,6 +67,21 @@ export default function Barang({ me, onUbah }) {
   const [voidItem, setVoidItem] = useState(null)
   const [alasan, setAlasan] = useState('')
   const [loadingBatal, setLoadingBatal] = useState(false)
+
+  async function simpanKeterangan() {
+    setKetLoading(true)
+    try {
+      const res = await api(`/barang/${ketItem.id}/keterangan`, { method: 'PATCH', body: JSON.stringify({ note: ketTeks }) })
+      setKetItem(null)
+      setInfo(res.message)
+      muat()
+    } catch (err) {
+      setKetItem(null)
+      setError(err.message)
+    } finally {
+      setKetLoading(false)
+    }
+  }
 
   const tipeLok = (id) => (locations.find((l) => l.id === Number(id)) || {}).type
   const cabangList = locations.filter((l) => l.type === 'cabang')
@@ -251,6 +269,19 @@ export default function Barang({ me, onUbah }) {
         }}
         onError={setError}
       />
+
+      {ketItem && (
+        <Popup
+          judul={`Ubah keterangan: ${ketItem.item_no || ''} ${ketItem.item_name}`}
+          labelKonfirmasi="Simpan keterangan"
+          loading={ketLoading}
+          onKonfirmasi={simpanKeterangan}
+          onTutup={() => setKetItem(null)}
+        >
+          <p className="muted">Hanya keterangan yang berubah; nama, kadar, berat, dan harga tidak terpengaruh.</p>
+          <input value={ketTeks} onChange={(e) => setKetTeks(e.target.value)} maxLength={200} autoFocus />
+        </Popup>
+      )}
 
       <FilterBarang
         isCabang={isCabang}
@@ -493,6 +524,11 @@ export default function Barang({ me, onUbah }) {
             resetPesan()
             setEditItem(r)
           }}
+          onKeterangan={isCabang ? (r) => {
+            resetPesan()
+            setKetTeks(r.note || '')
+            setKetItem(r)
+          } : undefined}
         />
         {data.jumlah > 0 && (
           <div className="aksi-tombol" style={{ marginTop: 12, alignItems: 'center' }}>

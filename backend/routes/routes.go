@@ -62,6 +62,7 @@ func Setup(r *gin.Engine, db *sql.DB) {
 	// (tidak dipakai frontend; alur yang berlaku adalah /cucian/selesai lalu /barang/terima-kembali).
 	auth.POST("/barang/void/:id", controllers.BarangVoid(db))
 	auth.PUT("/barang/:id", controllers.BarangEdit(db))
+	auth.PATCH("/barang/:id/keterangan", controllers.BarangKeterangan(db))
 
 	// Pembatalan dan koreksi penjualan yang sudah tercatat hanya oleh Super Admin.
 	auth.POST("/jual-toko/:id/batal", controllers.JualBatal(db))

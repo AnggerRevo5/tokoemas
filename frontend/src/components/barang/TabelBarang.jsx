@@ -11,7 +11,7 @@ import BarisKosong from '../common/BarisKosong'
 const barangBaru = (r) => r.status === 'tersedia' && !!r.diterima_tgl && (new Date(hariIni()) - new Date(r.diterima_tgl)) / 86400000 <= 3
 
 export default function TabelBarang({
-  rows, pilih, onToggle, semuaDipilih, onToggleSemua, bisaVoid, bisaEdit, onBatal, onEdit, onPindah, gadaiMap = {}, onGadai, onJual,
+  rows, pilih, onToggle, semuaDipilih, onToggleSemua, bisaVoid, bisaEdit, onBatal, onEdit, onKeterangan, onPindah, gadaiMap = {}, onGadai, onJual,
 }) {
   const animasi = useAnimasiDaftar(rows.map((r) => r.id))
   return (
@@ -140,6 +140,11 @@ export default function TabelBarang({
                 {bisaEdit && r.status === 'tersedia' && r.jenis !== 'hasil_lebur' && (
                   <button type="button" className="mini" onClick={() => onEdit(r)}>
                     Edit
+                  </button>
+                )}
+                {!bisaEdit && onKeterangan && r.status !== 'terjual' && (
+                  <button type="button" className="mini" onClick={() => onKeterangan(r)}>
+                    Ubah keterangan
                   </button>
                 )}
                 {bisaEdit && r.status === 'tersedia' && bolehBaki(r.jenis) && (
