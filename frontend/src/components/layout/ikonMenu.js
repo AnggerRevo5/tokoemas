@@ -27,6 +27,7 @@ export const IKON_MENU = {
   cuci: Droplets,
   lebur: Flame,
   service: Wrench,
+  riwayat_pj: History,
   laporan: FileText,
   hutang: HandCoins,
   investor: PiggyBank,

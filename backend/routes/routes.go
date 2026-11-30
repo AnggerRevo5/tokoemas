@@ -144,6 +144,7 @@ func Setup(r *gin.Engine, db *sql.DB) {
 	auth.GET("/laporan/excel", controllers.LegacyLaporanExcel(db))
 
 	// Service
+	auth.GET("/riwayat-pj", controllers.RiwayatPJ(db))
 	auth.POST("/service", controllers.ServiceCreate(db))
 	auth.GET("/service", controllers.ServiceList(db))
 	auth.POST("/service/aksi", controllers.ServiceAksi(db))

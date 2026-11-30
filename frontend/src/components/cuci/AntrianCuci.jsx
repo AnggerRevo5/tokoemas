@@ -12,7 +12,7 @@ export default function AntrianCuci({ rows, locations, role, onSelesai, onError 
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState(FILTER_PRODUKSI_KOSONG)
   const bisaBuatPekerjaan = role === 'pj' || role === 'super_admin'
-  const bisaTarik = role === 'owner' || role === 'super_admin'
+  const bisaTarik = role === 'owner' || role === 'pj' || role === 'super_admin'
   const terpilih = rows.filter((r) => pilih.includes(r.id))
   const asalCampuran = new Set(terpilih.map((r) => r.origin_location_id)).size > 1
   const rowsTampil = useMemo(() => {
@@ -89,7 +89,8 @@ export default function AntrianCuci({ rows, locations, role, onSelesai, onError 
       <p className="muted">
         Owner memasukkan barang satu per satu ke antrean. PJ dapat menggabungkan barang dari beberapa lokasi asal
         dalam satu pekerjaan cuci; asal masing-masing barang tetap tercatat. Barang tetap terkunci dari transaksi
-        lain sampai dibentuk atau ditarik owner.
+        lain sampai dibentuk atau ditarik dari antrean (oleh PJ atau owner). Pekerjaan cuci yang dibatalkan PJ juga kembali ke antrean ini;
+        barang baru kembali ke back office setelah ditarik dari antrean.
       </p>
       <details style={{ marginBottom: 12 }}>
         <summary style={{ cursor: 'pointer' }}>Cari dan filter barang</summary>

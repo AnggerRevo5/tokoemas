@@ -109,7 +109,7 @@ export default function FormKeluar({ bpId, namaBP, onSukses, onError, onMulai })
         <Popup judul="Simpan barang keluar?" labelKonfirmasi="Ya, simpan" onKonfirmasi={simpan} onTutup={() => setKonfirmasi(false)} loading={loading}>
           <p>
             <b>{f.nama_barang}</b> {f.jenis === 'perhiasan' && f.bahan === 'emas' ? f.karat : ''} {gram(f.berat)} g, harga {rupiah(Number(f.harga_beli))}.
-            Barang menunggu konfirmasi owner di back office; setelah dikonfirmasi barang masuk stok sebagai stok kita dan bisa dihitung dalam penukaran dengan {namaBP}. Harga tidak bisa diubah setelah disimpan.
+            Barang langsung masuk stok back office sebagai stok kita (tanpa konfirmasi owner) dan bisa dihitung dalam penukaran dengan {namaBP}. Harga tidak bisa diubah setelah disimpan.
           </p>
         </Popup>
       )}

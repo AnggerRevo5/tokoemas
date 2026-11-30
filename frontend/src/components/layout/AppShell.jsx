@@ -19,6 +19,7 @@ import Service from '../../pages/Service'
 import Akun from '../../pages/Akun'
 import Talangan from '../../pages/Talangan'
 import RiwayatStok from '../../pages/RiwayatStok'
+import RiwayatPJ from '../../pages/RiwayatPJ'
 
 const LAYAR_LEBAR = 1024
 const KUNCI_SIDEBAR = 'sidebar'
@@ -115,6 +116,7 @@ export default function AppShell({ onLogout }) {
           {tab === 'talangan' && <Talangan me={me} />}
           {tab === 'riwayat_stok' && bukanPJ && <RiwayatStok me={me} />}
           {tab === 'cuci' && <Cuci me={me} />}
+          {tab === 'riwayat_pj' && me.role === 'pj' && <RiwayatPJ />}
           {tab === 'service' && <Service me={me} onUbah={ambilNotif} />}
           {tab === 'lebur' && bukanCabang && <Lebur me={me} />}
           {tab === 'laporan' && bukanCabang && bukanPJ && <Laporan me={me} />}

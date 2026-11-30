@@ -12,7 +12,7 @@ export default function AntrianLebur({ rows, locations, role, onSelesai, onError
   const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState(FILTER_PRODUKSI_KOSONG)
   const bisaBuatBatch = role === 'pj' || role === 'super_admin'
-  const bisaTarik = role === 'owner' || role === 'super_admin'
+  const bisaTarik = role === 'owner' || role === 'pj' || role === 'super_admin'
   const terpilih = rows.filter((r) => pilih.includes(r.id))
   const rowsTampil = useMemo(() => {
     const q = filter.q.trim().toLowerCase()
@@ -90,7 +90,8 @@ export default function AntrianLebur({ rows, locations, role, onSelesai, onError
       </summary>
       <p className="muted">
         Owner memasukkan barang ke antrean tanpa mengelompokkannya. PJ memilih barang yang akan menjadi satu batch.
-        Barang tetap terkunci dari transaksi lain sampai dibentuk menjadi batch atau owner menariknya dari antrean.
+        Barang tetap terkunci dari transaksi lain sampai dibentuk menjadi batch atau ditarik dari antrean (oleh PJ atau owner). Batch lebur yang dibatalkan PJ juga kembali ke antrean ini;
+        barang baru kembali ke back office setelah ditarik dari antrean.
       </p>
       <details style={{ marginBottom: 12 }}>
         <summary style={{ cursor: 'pointer' }}>Cari dan filter barang</summary>

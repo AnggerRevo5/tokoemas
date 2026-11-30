@@ -127,7 +127,7 @@ func CuciAntrian(db *sql.DB) gin.HandlerFunc {
 
 func CuciAntrianBatal(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaAdminOwner(c)
+		_, ok := middleware.HanyaPeran(c, "pj", "owner", "super_admin")
 		if !ok {
 			return
 		}
@@ -842,7 +842,7 @@ func CuciSelesaiBarang(db *sql.DB) gin.HandlerFunc {
 				return
 			}
 			if _, err := tx.Exec(
-				`UPDATE items SET weight_gram = ?, status = 'kembali', kembali_jenis = 'cuci_selesai',
+				`UPDATE items SET weight_gram = ?, status = 'kembali', kembali_jenis = 'cuci_selesai', kondisi = 'bersih',
 				        belum_sampai = FALSE, belum_sampai_note = NULL WHERE id = ?`, after, b.ID,
 			); err != nil {
 				utils.Gagal(c, err)
@@ -923,8 +923,16 @@ func CuciKembali(db *sql.DB) gin.HandlerFunc {
 		}
 		for _, itemID := range ids {
 			if _, err := tx.Exec(
-				`UPDATE items SET status = 'kembali', kembali_jenis = 'cuci_batal', belum_sampai = FALSE, belum_sampai_note = NULL
-				 WHERE id = ?`, itemID,
+				`UPDATE items SET washing_job_id = NULL, belum_sampai = FALSE, belum_sampai_note = NULL WHERE id = ?`, itemID,
+			); err != nil {
+				utils.Gagal(c, err)
+				return
+			}
+			// kembali ke antrean cuci (status tetap 'cuci', lepas dari pekerjaan); ke back office hanya lewat tarik dari antrean
+			if _, err := tx.Exec(
+				`INSERT INTO washing_queue_items (item_id, queued_date, note, queued_by) VALUES (?,?,?,?)
+				 ON DUPLICATE KEY UPDATE queued_date = VALUES(queued_date), note = VALUES(note), queued_by = VALUES(queued_by)`,
+				itemID, tgl, utils.BatasTeks(fmt.Sprintf("Batal cuci #%d: %s", id, alasan), 200), cl.UserID,
 			); err != nil {
 				utils.Gagal(c, err)
 				return
@@ -944,7 +952,7 @@ func CuciKembali(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"message": fmt.Sprintf("cuci #%d dibatalkan, %d barang dikembalikan ke back office (menunggu konfirmasi owner)", id, len(ids)),
+			"message": fmt.Sprintf("cuci #%d dibatalkan, %d barang kembali ke antrean cuci", id, len(ids)),
 		})
 	}
 }

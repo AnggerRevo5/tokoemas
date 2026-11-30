@@ -70,8 +70,16 @@ func LeburKembali(db *sql.DB) gin.HandlerFunc {
 		}
 		for _, itemID := range ids {
 			if _, err := tx.Exec(
-				`UPDATE items SET status = 'kembali', kembali_jenis = 'lebur_batal', belum_sampai = FALSE, belum_sampai_note = NULL
-				 WHERE id = ?`, itemID,
+				`UPDATE items SET melt_id = NULL, belum_sampai = FALSE, belum_sampai_note = NULL WHERE id = ?`, itemID,
+			); err != nil {
+				utils.Gagal(c, err)
+				return
+			}
+			// kembali ke antrean lebur (status tetap 'lebur'); ke back office hanya lewat tarik dari antrean
+			if _, err := tx.Exec(
+				`INSERT INTO melt_queue_items (item_id, queued_date, note, queued_by) VALUES (?,?,?,?)
+				 ON DUPLICATE KEY UPDATE queued_date = VALUES(queued_date), note = VALUES(note), queued_by = VALUES(queued_by)`,
+				itemID, tgl, utils.BatasTeks(fmt.Sprintf("Batal lebur #%d: %s", id, alasan), 200), cl.UserID,
 			); err != nil {
 				utils.Gagal(c, err)
 				return
@@ -91,7 +99,7 @@ func LeburKembali(db *sql.DB) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"message": fmt.Sprintf("lebur #%d dibatalkan, %d barang dikembalikan ke back office (menunggu konfirmasi owner)", id, len(ids)),
+			"message": fmt.Sprintf("lebur #%d dibatalkan, %d barang kembali ke antrean lebur", id, len(ids)),
 		})
 	}
 }
@@ -201,7 +209,7 @@ func LeburAntrian(db *sql.DB) gin.HandlerFunc {
 
 func LeburAntrianBatal(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaAdminOwner(c)
+		_, ok := middleware.HanyaPeran(c, "pj", "owner", "super_admin")
 		if !ok {
 			return
 		}

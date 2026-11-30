@@ -23,14 +23,14 @@ export const DESKRIPSI_ROLE = {
 const GRUP_MENU = [
   { kode: 'dashboard', judul: 'Dashboard', menu: ['dashboard'] },
   { kode: 'transaksi', judul: 'Transaksi', menu: ['kas', 'stok', 'riwayat_stok', 'talangan'] },
-  { kode: 'produksi', judul: 'Produksi', menu: ['cuci', 'lebur', 'service'] },
+  { kode: 'produksi', judul: 'Produksi', menu: ['cuci', 'lebur', 'service', 'riwayat_pj'] },
   { kode: 'keuangan', judul: 'Keuangan', menu: ['hutang', 'investor', 'labarugi', 'laporan'] },
   { kode: 'pengaturan', judul: 'Pengaturan', menu: ['akun'] },
 ]
 
 // menu tab sesuai role: [kode, label]
 export function menuUntuk(role) {
-  if (role === 'pj') return [['lebur', 'Lebur'], ['cuci', 'Cuci'], ['service', 'Service'], ['talangan', 'Talangan']]
+  if (role === 'pj') return [['lebur', 'Lebur'], ['cuci', 'Cuci'], ['service', 'Service'], ['talangan', 'Talangan'], ['riwayat_pj', 'Riwayat']]
 
   const menu = [
     ['dashboard', 'Dashboard'],
