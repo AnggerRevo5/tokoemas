@@ -34,7 +34,7 @@ export default function PratinjauLaporan({ hasil, username }) {
         <div className="card cetak-blok" key={t.kode} style={{ marginTop: 16 }}>
           <h3>{t.judul}</h3>
           <div className="table-wrap">
-            <table className={t.kode.startsWith('progress_') ? 'tetap tabel-papan' : 'tetap'}>
+            <table className={t.kode.startsWith('progress_') ? 'tetap tabel-papan' : t.kode === 'harian_barang' ? 'tetap tabel-garis' : 'tetap'}>
               <thead>
                 <tr>
                   {t.kolom.map((k, j) => (

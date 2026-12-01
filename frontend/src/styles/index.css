@@ -864,7 +864,7 @@ tbody tr.baris-kosong:hover { background: transparent; }
 .laporan-daftar-barang li + li { margin-top: 2px; }
 .baris-tebal td { font-weight: 650; background: var(--surface-2); }
 /* tabel progress (papan kolom): garis pembatas antar kolom dan baris, tanggal di kolom pertama */
-.tabel-papan th, .tabel-papan td { border: 1px solid var(--border-strong); vertical-align: top; }
+.tabel-papan th, .tabel-papan td, .tabel-garis th, .tabel-garis td { border: 1px solid var(--border-strong); vertical-align: top; }
 .tabel-papan td:first-child { white-space: nowrap; }
 /* warna baris laporan rekap: in merah, out jual biru, out penadah kuning; cuci hijau, lebur ungu, service abu-abu */
 .baris-warna-merah td { background: rgba(220, 53, 69, 0.2); }
