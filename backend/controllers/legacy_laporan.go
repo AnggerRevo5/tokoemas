@@ -161,6 +161,11 @@ func gayaExcel(f *excelize.File, cache map[string]int, tipe string, tebal bool, 
 	return id
 }
 
+// bergaris: tabel yang diberi garis pembatas antar sel di Excel (PDF selalu bergaris).
+func bergaris(kode string) bool {
+	return strings.HasPrefix(kode, "progress_") || kode == "harian_barang"
+}
+
 // garisSel: garis tipis di semua sisi sel (dipakai tabel progress agar kolom tahap terlihat terpisah).
 func garisSel() []excelize.Border {
 	var b []excelize.Border
@@ -206,7 +211,7 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 			for j, k := range t.Kolom {
 				cell, _ := excelize.CoordinatesToCellName(j+1, 3)
 				f.SetCellValue(nama, cell, k)
-				if strings.HasPrefix(t.Kode, "progress_") {
+				if bergaris(t.Kode) {
 					f.SetCellStyle(nama, cell, cell, headGarisGaya)
 				} else {
 					f.SetCellStyle(nama, cell, cell, headGaya)
@@ -220,16 +225,23 @@ func LegacyLaporanExcel(db *sql.DB) gin.HandlerFunc {
 			}
 			for i, b := range t.Baris {
 				for j, v := range b {
-					if v == nil || j >= len(t.Tipe) {
+					if j >= len(t.Tipe) {
 						continue
 					}
 					cell, _ := excelize.CoordinatesToCellName(j+1, 4+i)
-					f.SetCellValue(nama, cell, v)
 					warna := ""
 					if i < len(t.Warna) {
 						warna = t.Warna[i]
 					}
-					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna, strings.HasPrefix(t.Kode, "progress_")))
+					// sel kosong pada tabel bergaris tetap diberi garis agar tampak seperti tabel utuh
+					if v == nil {
+						if bergaris(t.Kode) {
+							f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna, true))
+						}
+						continue
+					}
+					f.SetCellValue(nama, cell, v)
+					f.SetCellStyle(nama, cell, cell, gayaExcel(f, cache, t.Tipe[j], tebal[i], warna, bergaris(t.Kode)))
 					if n := len([]rune(fmt.Sprint(v))); n > lebar[j] {
 						lebar[j] = n
 					}
