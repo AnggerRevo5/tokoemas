@@ -705,7 +705,7 @@ func LeburCatatCukim(db *sql.DB) gin.HandlerFunc {
 
 func LeburUndo(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaPeran(c, "pj", "super_admin")
+		cl, ok := middleware.HanyaPeran(c, "pj", "super_admin")
 		if !ok {
 			return
 		}
@@ -780,10 +780,19 @@ func LeburUndo(db *sql.DB) gin.HandlerFunc {
 				tx.Exec(`UPDATE stock_movements SET is_void = TRUE, void_reason = ?
 				         WHERE item_id = ? AND category = 'lebur' AND direction = 'out' AND is_void = FALSE
 				         ORDER BY id DESC LIMIT 1`, reason, itemID)
-				tx.Exec("UPDATE items SET status = 'tersedia', melt_id = NULL WHERE id = ?", itemID)
+				tx.Exec("UPDATE items SET melt_id = NULL, belum_sampai = FALSE, belum_sampai_note = NULL WHERE id = ?", itemID)
+				// kembali ke antrean lebur (status tetap 'lebur'); ke back office hanya lewat tarik dari antrean
+				if _, err := tx.Exec(
+					`INSERT INTO melt_queue_items (item_id, queued_date, note, queued_by) VALUES (?,CURDATE(),?,?)
+					 ON DUPLICATE KEY UPDATE queued_date = VALUES(queued_date), note = VALUES(note), queued_by = VALUES(queued_by)`,
+					itemID, utils.BatasTeks(fmt.Sprintf("Batal lebur #%d: %s", id, reason), 200), cl.UserID,
+				); err != nil {
+					utils.Gagal(c, err)
+					return
+				}
 			}
 			tx.Exec("UPDATE melt_batches SET is_void = TRUE, void_reason = ? WHERE id = ?", reason, id)
-			msg = fmt.Sprintf("lebur dibatalkan, %d barang kembali tersedia di back office", len(ids))
+			msg = fmt.Sprintf("lebur dibatalkan, %d barang kembali ke antrean lebur", len(ids))
 		}
 
 		services.CatatAudit(tx, middleware.Meta(c), "lebur_undo", "melt_batches", int64(id), gin.H{"dari_tahap": status, "alasan": reason})

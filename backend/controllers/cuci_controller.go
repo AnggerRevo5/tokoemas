@@ -501,7 +501,7 @@ func CucianNotif(db *sql.DB) gin.HandlerFunc {
 // batalkan pekerjaan cuci (hanya kalau belum ada barang yang selesai)
 func CuciVoid(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		_, ok := middleware.HanyaPeran(c, "pj", "super_admin")
+		cl, ok := middleware.HanyaPeran(c, "pj", "super_admin")
 		if !ok {
 			return
 		}
@@ -552,7 +552,16 @@ func CuciVoid(db *sql.DB) gin.HandlerFunc {
 			tx.Exec(`UPDATE stock_movements SET is_void = TRUE, void_reason = ?
 			         WHERE item_id = ? AND category = 'cuci' AND direction = 'out' AND is_void = FALSE
 			         ORDER BY id DESC LIMIT 1`, reason, itemID)
-			tx.Exec("UPDATE items SET status = 'tersedia', washing_job_id = NULL WHERE id = ?", itemID)
+			tx.Exec("UPDATE items SET washing_job_id = NULL, belum_sampai = FALSE, belum_sampai_note = NULL WHERE id = ?", itemID)
+			// kembali ke antrean cuci (status tetap 'cuci'); ke back office hanya lewat tarik dari antrean
+			if _, err := tx.Exec(
+				`INSERT INTO washing_queue_items (item_id, queued_date, note, queued_by) VALUES (?,CURDATE(),?,?)
+				 ON DUPLICATE KEY UPDATE queued_date = VALUES(queued_date), note = VALUES(note), queued_by = VALUES(queued_by)`,
+				itemID, utils.BatasTeks(fmt.Sprintf("Batal cuci #%d: %s", id, reason), 200), cl.UserID,
+			); err != nil {
+				utils.Gagal(c, err)
+				return
+			}
 		}
 		tx.Exec("UPDATE washing_jobs SET is_void = TRUE, void_reason = ? WHERE id = ?", reason, id)
 		services.CatatAudit(tx, middleware.Meta(c), "void", "washing_jobs", int64(id), gin.H{"reason": reason})
@@ -561,7 +570,7 @@ func CuciVoid(db *sql.DB) gin.HandlerFunc {
 			utils.Gagal(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "cuci dibatalkan, barang kembali tersedia di back office"})
+		c.JSON(http.StatusOK, gin.H{"message": "cuci dibatalkan, barang kembali ke antrean cuci"})
 	}
 }
 
