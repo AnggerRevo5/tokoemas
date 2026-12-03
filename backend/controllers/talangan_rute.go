@@ -22,6 +22,7 @@ func RuteTalangan(r gin.IRoutes, db *sql.DB) {
 	r.POST("/talangan/tukar/:id/transfer", TukarBayarTransfer(db))
 	r.POST("/talangan/tukar/:id/konfirmasi-uang", TukarKonfirmasiUang(db))
 	r.POST("/talangan/tukar/:id/koreksi-nominal", TukarKoreksiNominal(db))
+	r.POST("/talangan/tukar/:id/batal", TukarBatal(db))
 	r.POST("/talangan/keluar", TalanganKeluarCreate(db))
 	r.GET("/talangan/riwayat", TalanganRiwayatSemua(db))
 	r.GET("/talangan/:id/riwayat", TalanganRiwayat(db))

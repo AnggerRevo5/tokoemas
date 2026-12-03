@@ -771,8 +771,8 @@ func CuciSelesaiBarang(db *sql.DB) gin.HandlerFunc {
 		sesudah := map[int]float64{}
 		args := []interface{}{}
 		for _, it := range req.Items {
-			if it.Weight <= 0 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "berat sesudah harus lebih dari 0"})
+			if it.Weight <= 0 || it.Weight > 100000 {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "berat sesudah harus lebih dari 0 dan maksimal 100000 gram"})
 				return
 			}
 			if _, ada := sesudah[it.ItemID]; !ada {
@@ -830,10 +830,6 @@ func CuciSelesaiBarang(db *sql.DB) gin.HandlerFunc {
 		for _, b := range list {
 			if b.Status != "cuci" || !b.SudahDikirim {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%s belum dikirim ke pencuci atau tidak sedang dicuci", b.Name)})
-				return
-			}
-			if sesudah[b.ID] > b.Awal+0.0005 {
-				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("berat sesudah %s tidak boleh lebih dari berat awal (%.3f g)", b.Name, b.Awal)})
 				return
 			}
 		}

@@ -11,6 +11,8 @@ import BarisKosong from '../common/BarisKosong'
 import Spinner from '../common/Spinner'
 
 const formatGram = (v) => String(gram(v))
+// berat bisa bertambah setelah cuci (pasang permata, patri), jadi susut negatif ditulis sebagai tambah
+const teksSusut = (awal, sesudah) => (awal - sesudah < 0 ? `+${gram(sesudah - awal)} g (tambah)` : `${gram(awal - sesudah)} g`)
 const KUNCI_SEMENTARA = 'cuci-berat-sementara'
 
 // penyimpanan sementara berat yang sudah diinput disimpan di browser supaya tidak hilang saat halaman dimuat ulang
@@ -36,6 +38,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
   const [sementara, setSementara] = useState(awal.sementara) // id -> berat sesudah yang sudah diinput
   const [nilai, setNilai] = useState('') // isian barang yang sedang giliran
   const [editId, setEditId] = useState(null) // barang yang diinput ulang dari penyimpanan sementara
+  const [pilihId, setPilihId] = useState(null) // barang yang dipilih PJ untuk diinput lebih dulu (null = urutan daftar)
   const [galat, setGalat] = useState('')
 
   const sedangInput = antrian !== null
@@ -43,7 +46,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
   const dalamAntrian = sedangInput ? items.filter((r) => antrian.includes(r.id) && siapCuci(r)) : []
   const sudahDiinput = dalamAntrian.filter((r) => sementara[r.id] !== undefined)
   const belumDiinput = dalamAntrian.filter((r) => sementara[r.id] === undefined)
-  const giliran = editId !== null ? dalamAntrian.find((r) => r.id === editId) : belumDiinput[0]
+  const giliran = editId !== null ? dalamAntrian.find((r) => r.id === editId) : belumDiinput.find((r) => r.id === pilihId) || belumDiinput[0]
   const selesaiInput = sedangInput && dalamAntrian.length > 0 && belumDiinput.length === 0 && editId === null
 
   // memakai filter yang sama dengan Daftar Cuci di atas; barang yang sudah diinput beratnya disembunyikan
@@ -124,6 +127,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     setAntrian(terpilih.map((r) => r.id))
     setSementara({})
     setEditId(null)
+    setPilihId(null)
     setPilih({})
   }
 
@@ -131,12 +135,13 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     setAntrian(null)
     setSementara({})
     setEditId(null)
+    setPilihId(null)
     setGalat('')
   }
 
   const beratValid = (r, v) => {
     const n = Number(v)
-    return v !== '' && n > 0 && n <= r.berat_awal + 0.0005
+    return v !== '' && n > 0 && n <= 100000
   }
 
   // Next: simpan berat barang yang sedang giliran ke penyimpanan sementara lalu lanjut ke barang berikutnya
@@ -144,12 +149,13 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     e.preventDefault()
     if (!giliran) return
     if (!beratValid(giliran, nilai)) {
-      setGalat(`Isi berat sesudah lebih dari 0 dan tidak lebih dari berat awal (${gram(giliran.berat_awal)} g)`)
+      setGalat('Isi berat sesudah lebih dari 0 dan maksimal 100000 g')
       return
     }
     setGalat('')
     setSementara((p) => ({ ...p, [giliran.id]: nilai }))
     setEditId(null)
+    setPilihId(null)
   }
 
   function ubahSementara(r, v) {
@@ -170,7 +176,7 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
     e.preventDefault()
     const salah = sudahDiinput.find((r) => !beratValid(r, sementara[r.id]))
     if (salah) {
-      onError(`Berat sesudah ${salah.item_name} tidak valid (harus lebih dari 0 dan tidak lebih dari ${gram(salah.berat_awal)} g)`)
+      onError(`Berat sesudah ${salah.item_name} tidak valid (harus lebih dari 0 dan maksimal 100000 g)`)
       return
     }
     onMulai()
@@ -274,6 +280,18 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
             <b>{giliran.item_no} {giliran.item_name} {giliran.karat}</b>
             <span className="muted"> · berat awal {gram(giliran.berat_awal)} g · {giliran.asal}</span>
           </div>
+          {editId === null && belumDiinput.length > 1 && (
+            <div style={{ marginBottom: 8 }}>
+              <div className="muted">Klik barang lain kalau mau diinput lebih dulu ({belumDiinput.length - 1} barang lagi):</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                {belumDiinput.filter((r) => r.id !== giliran.id).map((r) => (
+                  <button key={r.id} type="button" className="mini" onClick={() => setPilihId(r.id)}>
+                    {r.item_no} {r.item_name} {r.karat} · {gram(r.berat_awal)} g
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="form-grid">
             <div>
               <label>Berat sesudah cuci (g)</label>
@@ -282,17 +300,17 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
                 type="number"
                 step="0.001"
                 min="0.001"
-                max={giliran.berat_awal}
                 value={nilai}
                 onChange={(e) => setNilai(e.target.value)}
-                placeholder={`maks ${gram(giliran.berat_awal)}`}
+                placeholder={`berat awal ${gram(giliran.berat_awal)}`}
                 autoFocus
               />
             </div>
             <div>
               <label>Susut</label>
               <div className="muted" style={{ paddingTop: 10 }}>
-                {nilai !== '' ? `${gram(giliran.berat_awal - (Number(nilai) || 0))} g` : '-'}
+                {nilai !== '' ? teksSusut(giliran.berat_awal, Number(nilai) || 0) : '-'}
+                {Number(nilai) > giliran.berat_awal * 1.2 && <div style={{ color: 'var(--err-text)' }}>Naik lebih dari 20%, cek lagi angkanya</div>}
               </div>
             </div>
           </div>
@@ -332,12 +350,11 @@ export default function BarangDiPencuci({ items, fp, statusF, locations, bisaCat
                           type="number"
                           step="0.001"
                           min="0.001"
-                          max={r.berat_awal}
                           value={sementara[r.id]}
                           onChange={(e) => ubahSementara(r, e.target.value)}
                         />
                       </td>
-                      <td className={susut < 0 ? 'num neg' : 'num'}>{gram(susut)} g</td>
+                      <td className={susut < 0 ? 'num neg' : 'num'}>{teksSusut(r.berat_awal, Number(sementara[r.id]) || 0)}</td>
                       <td>
                         <button type="button" className="mini" onClick={() => keluarkanDariSementara(r)}>Input ulang</button>
                       </td>

@@ -271,3 +271,55 @@ func TestDaftarDanRincianTukarBelumDibayar(t *testing.T) {
 		}
 	}
 }
+
+func TestTukarBatalMengembalikanBarang(t *testing.T) {
+	db := dbUji(t)
+	a := akunDariDB(t, db)
+	m, s := masukDiBO(t, a, 500000)
+	k := keluarUji(t, a, 300000)
+	h, kode := buatTukar(t, a, []int{m}, []int{k})
+	if h == nil {
+		t.Fatalf("kode %d", kode)
+	}
+	if w := panggil(mesinTalangan(db, "owner", a.User, 0), "POST", fmt.Sprintf("/talangan/tukar/%d/batal", h.ID), ""); w.Code != http.StatusForbidden {
+		t.Errorf("owner: kode %d, seharusnya 403", w.Code)
+	}
+	pj := mesinTalangan(db, "pj", a.User, 0)
+	if w := panggil(pj, "POST", fmt.Sprintf("/talangan/tukar/%d/batal", h.ID), ""); w.Code != http.StatusOK {
+		t.Fatalf("batal: %d %s", w.Code, w.Body.String())
+	}
+	for _, id := range []int{m, k} {
+		if s := statusTalangan(t, id); s != "DI_BO" {
+			t.Errorf("status %d = %s, seharusnya DI_BO", id, s)
+		}
+	}
+	var gugur bool
+	var n int
+	db.QueryRow("SELECT is_void FROM items WHERE id = ?", s).Scan(&gugur)
+	db.QueryRow("SELECT COUNT(*) FROM talangan_tukar WHERE id = ?", h.ID).Scan(&n)
+	if gugur || n != 0 {
+		t.Errorf("barang BP harus jadi stok lagi dan penukaran terhapus: void=%v sisa=%d", gugur, n)
+	}
+	// barang bisa ditukar lagi, dan penukaran yang sudah hilang tidak bisa dibatalkan dua kali
+	if h2, kode := buatTukar(t, a, []int{m}, []int{k}); h2 == nil {
+		t.Errorf("tukar ulang gagal: %d", kode)
+	}
+	if w := panggil(pj, "POST", fmt.Sprintf("/talangan/tukar/%d/batal", h.ID), ""); w.Code != http.StatusNotFound {
+		t.Errorf("batal dua kali: %d, seharusnya 404", w.Code)
+	}
+}
+
+func TestTukarBatalDitolakBilaUangSudahBergerak(t *testing.T) {
+	db := dbUji(t)
+	a := akunDariDB(t, db)
+	m, _ := masukDiBO(t, a, 500000)
+	h, kode := buatTukar(t, a, []int{m}, nil)
+	if h == nil {
+		t.Fatalf("kode %d", kode)
+	}
+	db.Exec("UPDATE talangan_tukar SET status_uang = 'DI_TANGAN_PJ' WHERE id = ?", h.ID)
+	pj := mesinTalangan(db, "pj", a.User, 0)
+	if w := panggil(pj, "POST", fmt.Sprintf("/talangan/tukar/%d/batal", h.ID), ""); w.Code != http.StatusConflict {
+		t.Errorf("kode %d, seharusnya 409", w.Code)
+	}
+}

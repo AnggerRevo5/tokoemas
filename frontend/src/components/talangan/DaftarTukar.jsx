@@ -58,7 +58,7 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
     }
   }
 
-  const judulAksi = { 'terima-pj': 'Terima uang di tangan PJ', setor: 'Setor ke back office', transfer: 'Transfer langsung ke BO', 'konfirmasi-uang': 'Konfirmasi uang masuk', 'koreksi-nominal': 'Koreksi nominal' }
+  const judulAksi = { 'terima-pj': 'Terima uang di tangan PJ', setor: 'Setor ke back office', transfer: 'Transfer langsung ke BO', 'konfirmasi-uang': 'Konfirmasi uang masuk', 'koreksi-nominal': 'Koreksi nominal', batal: 'Batalkan penukaran' }
 
   return (
     <>
@@ -106,6 +106,7 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
                     {owner && (t.status_uang === 'BELUM_BAYAR' || t.status_uang === 'DI_TANGAN_PJ' || t.status_uang === 'MENUNGGU_OWNER') && t.saldo !== 0 && (
                       <button type="button" className="mini" onClick={() => buka(t, 'koreksi-nominal')}>Koreksi nominal</button>
                     )}
+                    {pj && t.status_uang === 'BELUM_BAYAR' && <button type="button" className="mini" onClick={() => buka(t, 'batal')}>Batal</button>}
                     <button type="button" className="mini" onClick={() => lihat(t)}>Rincian</button>
                   </div>
                 </td>
@@ -116,9 +117,14 @@ export default function DaftarTukar({ rows, me, onUbah, onError, onInfo }) {
       </div>
 
       {aksi && (
-        <Popup judul={`${judulAksi[aksi.jenis]}: penukaran #${aksi.t.id}`} labelKonfirmasi="Ya, lanjutkan" onKonfirmasi={jalankan} onTutup={() => setAksi(null)} loading={loading}>
+        <Popup judul={`${judulAksi[aksi.jenis]}: penukaran #${aksi.t.id}`} labelKonfirmasi={aksi.jenis === 'batal' ? 'Ya, batalkan' : 'Ya, lanjutkan'} onKonfirmasi={jalankan} onTutup={() => setAksi(null)} loading={loading}>
           <p>{aksi.t.bp}: <b>{teksSaldo(aksi.t.saldo, rupiah)}</b></p>
-          {aksi.jenis === 'setor' ? (
+          {aksi.jenis === 'batal' ? (
+            <p>
+              Penukaran dihapus dan {aksi.t.jumlah_barang} barang kembali ke talangan (belum ditukar). Barang BP kembali jadi stok back office.
+              Hanya bisa selama uang belum diterima.
+            </p>
+          ) : aksi.jenis === 'setor' ? (
             <p>
               Uang <b>{rupiah(aksi.t.nominal_bayar)}</b> {aksi.t.saldo < 0 ? 'diserahkan keluar dari' : 'diserahkan ke'} back office. Kas BO baru berubah
               setelah owner mengonfirmasi.
