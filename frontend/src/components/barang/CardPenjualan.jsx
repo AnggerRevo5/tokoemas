@@ -193,7 +193,6 @@ export default function CardPenjualan({ item, me, onUbah, onTutup }) {
                 <tr className={metode !== metodeLama ? 'berubah' : undefined}>
                   <th>Metode</th><td>{labelMetode(metodeLama)}</td><td>{labelMetode(metode)}</td>
                 </tr>
-                <tr><th>Potongan</th><td>-</td><td>{potongan > 0 ? rupiah(potongan) : '-'}</td></tr>
                 <tr><th>Alasan</th><td colSpan="2">{alasan.trim()}</td></tr>
               </tbody>
             </table>
