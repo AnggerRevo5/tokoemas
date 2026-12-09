@@ -262,16 +262,22 @@ func InvestorCreate(db *sql.DB) gin.HandlerFunc {
 		if note != "" {
 			catatanAwal += " - " + note
 		}
-		if err := catatKasGerak(tx, middleware.Meta(c), cl.UserID, boID, services.GerakSetor, req.Amount, nama, catatanAwal, tglStr, gid); err != nil {
-			utils.Gagal(c, err)
-			return
+		if !req.NonKas {
+			if err := catatKasGerak(tx, middleware.Meta(c), cl.UserID, boID, services.GerakSetor, req.Amount, nama, catatanAwal, tglStr, gid); err != nil {
+				utils.Gagal(c, err)
+				return
+			}
 		}
 		if err := tx.Commit(); err != nil {
 			utils.Gagal(c, err)
 			return
 		}
 		pesan := fmt.Sprintf("Investor %s tersimpan, bunga pertama jatuh tempo %s", nama, services.JatuhTempoKe(tgl, 1).Format(format))
-		pesan += ". Setoran tercatat sebagai kas masuk back office"
+		if req.NonKas {
+			pesan += ". Hanya catatan, tidak masuk kas"
+		} else {
+			pesan += ". Setoran tercatat sebagai kas masuk back office"
+		}
 		c.JSON(http.StatusCreated, gin.H{"id": id, "message": pesan})
 	}
 }
@@ -287,7 +293,7 @@ type gerakBaru struct {
 // simpanGerak menyimpan satu atau beberapa catatan investor sekaligus dalam satu transaksi.
 // Semua catatan diperiksa bersama-sama dengan riwayat yang ada; bila satu saja gagal, tidak ada yang tersimpan.
 // Setiap catatan ikut dicatat di kas back office (setor masuk; tarik pokok dan bayar bunga keluar).
-func simpanGerak(c *gin.Context, db *sql.DB, id int, tglStr, note string, baru []gerakBaru) ([]int64, bool) {
+func simpanGerak(c *gin.Context, db *sql.DB, id int, tglStr, note string, baru []gerakBaru, nonKas bool) ([]int64, bool) {
 	cl := c.MustGet("claims").(*models.Claims)
 	tgl, _ := time.Parse(format, tglStr)
 	hari := services.HariIniWIB()
@@ -349,6 +355,9 @@ func simpanGerak(c *gin.Context, db *sql.DB, id int, tglStr, note string, baru [
 		services.CatatAudit(tx, middleware.Meta(c), "create", "investor_movements", gid,
 			gin.H{"investor_id": id, "jenis": g.Jenis, "amount": g.Jumlah, "tx_date": tglStr, "note": note})
 
+		if nonKas {
+			continue
+		}
 		if err := catatKasGerak(tx, middleware.Meta(c), cl.UserID, boID, g.Jenis, g.Jumlah, namaInvestor, note, tglStr, gid); err != nil {
 			utils.Gagal(c, err)
 			return nil, false
@@ -383,16 +392,25 @@ func InvestorGerak(db *sql.DB) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "nominal harus lebih dari 0 (rupiah bulat)"})
 			return
 		}
+		// tarik pokok dan bayar bunga adalah uang keluar nyata, jadi selalu masuk kas
+		if req.NonKas && req.Jenis != services.GerakSetor {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "hanya setoran yang boleh dicatat tanpa kas"})
+			return
+		}
 		tglStr, ok := utils.ParseTanggal(c, req.TxDate)
 		if !ok {
 			return
 		}
-		ids, ok := simpanGerak(c, db, id, tglStr, strings.TrimSpace(req.Note), []gerakBaru{{req.Jenis, req.Amount}})
+		ids, ok := simpanGerak(c, db, id, tglStr, strings.TrimSpace(req.Note), []gerakBaru{{req.Jenis, req.Amount}}, req.NonKas)
 		if !ok {
 			return
 		}
 		pesan := fmt.Sprintf("%s %s tersimpan", strings.ToUpper(labelGerak[req.Jenis][:1])+labelGerak[req.Jenis][1:], services.FmtRp(float64(req.Amount)))
-		pesan += ", tercatat di kas back office"
+		if req.NonKas {
+			pesan += ", hanya catatan, tidak masuk kas"
+		} else {
+			pesan += ", tercatat di kas back office"
+		}
 		c.JSON(http.StatusCreated, gin.H{"id": ids[0], "message": pesan})
 	}
 }
@@ -428,7 +446,7 @@ func InvestorAmbil(db *sql.DB) gin.HandlerFunc {
 		if req.Bunga > 0 {
 			baru = append(baru, gerakBaru{services.GerakBayarBunga, req.Bunga})
 		}
-		if _, ok := simpanGerak(c, db, id, tglStr, strings.TrimSpace(req.Note), baru); !ok {
+		if _, ok := simpanGerak(c, db, id, tglStr, strings.TrimSpace(req.Note), baru, false); !ok {
 			return
 		}
 		pesan := fmt.Sprintf("Pengambilan tersimpan: pokok %s, bunga %s (total %s)",

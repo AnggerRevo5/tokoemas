@@ -8,6 +8,7 @@ type InvestorBaruReq struct {
 	StartDate   string  `json:"start_date" binding:"max=10"`
 	Amount      int64   `json:"amount" binding:"lte=1000000000000"`
 	RatePercent float64 `json:"rate_percent" binding:"gte=0,lte=100"`
+	NonKas      bool    `json:"non_kas"` // investor lama: setoran hanya dicatat, tidak masuk kas
 }
 
 // InvestorGerakReq adalah payload JSON untuk InvestorGerak.
@@ -16,6 +17,7 @@ type InvestorGerakReq struct {
 	Amount int64  `json:"amount" binding:"lte=1000000000000"`
 	TxDate string `json:"tx_date" binding:"max=10"`
 	Note   string `json:"note" binding:"max=200"`
+	NonKas bool   `json:"non_kas"` // hanya untuk setor: dicatat tanpa kas
 }
 
 // InvestorAmbilReq adalah payload JSON untuk InvestorAmbil: pokok dan bunga yang diambil sekaligus.

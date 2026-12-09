@@ -1,10 +1,11 @@
 import { useState, useCallback } from 'react'
 import { api } from '../../services/api'
 import { hariIni } from '../../utils/format'
-import { KATEGORI } from '../../constants/kategori'
+import { KATEGORI, labelKategori } from '../../constants/kategori'
 import { JENIS_KREDITUR } from '../../constants/hutang'
 import PilihanLokasi from '../common/PilihanLokasi'
 import Spinner from '../common/Spinner'
+import Popup from '../common/Popup'
 import DetailInvestor from '../investor/DetailInvestor'
 
 const KATEGORI_INVESTOR = new Set([
@@ -13,7 +14,11 @@ const KATEGORI_INVESTOR = new Set([
   'tarik_pokok_investor',
   'bayar_bunga_investor',
   'ambil_investor',
+  'catat_investor_lama',
+  'catat_setor_investor',
 ])
+// investor lama: hanya dicatat, tidak membuat transaksi kas
+const NONKAS_INVESTOR = new Set(['catat_investor_lama', 'catat_setor_investor'])
 const KATEGORI_HUTANG = new Set(['terima_pinjaman', 'catat_hutang', 'batalkan_hutang', 'bayar_hutang'])
 
 // Form input kas atau stok emas. Lokasi (locId) dipegang halaman karena dipakai juga oleh riwayat.
@@ -46,6 +51,7 @@ export default function FormTransaksi({
   const [interest, setInterest] = useState('')
   const [investorDetail, setInvestorDetail] = useState(undefined)
   const [loading, setLoading] = useState(false)
+  const [konfirmNonkas, setKonfirmNonkas] = useState(false)
 
   const lokasi = locations.find((l) => l.id === Number(locId))
   const tipe = lokasi ? lokasi.type : 'cabang'
@@ -96,8 +102,14 @@ export default function FormTransaksi({
     }
   }
 
-  async function simpan(e) {
+  function simpan(e) {
     e.preventDefault()
+    if (NONKAS_INVESTOR.has(category)) setKonfirmNonkas(true)
+    else kirim()
+  }
+
+  async function kirim() {
+    setKonfirmNonkas(false)
     onMulai()
     setLoading(true)
     let endpoint = `/${jenis}`
@@ -116,17 +128,18 @@ export default function FormTransaksi({
         note,
         transaction_date: tanggal,
       }
-    } else if (category === 'investor_baru') {
+    } else if (category === 'investor_baru' || category === 'catat_investor_lama') {
       endpoint = '/investor'
-      body = { name: investorName, amount: Number(amount), rate_percent: Number(ratePercent), start_date: tanggal, note }
-    } else if (category === 'setor_investor' || category === 'tarik_pokok_investor' || category === 'bayar_bunga_investor') {
+      body = { name: investorName, amount: Number(amount), rate_percent: Number(ratePercent), start_date: tanggal, note, non_kas: NONKAS_INVESTOR.has(category) }
+    } else if (['setor_investor', 'catat_setor_investor', 'tarik_pokok_investor', 'bayar_bunga_investor'].includes(category)) {
       endpoint = `/investor/${investorId}/gerak`
       const gerak = {
         setor_investor: 'setor',
+        catat_setor_investor: 'setor',
         tarik_pokok_investor: 'tarik_pokok',
         bayar_bunga_investor: 'bayar_bunga',
       }[category]
-      body = { jenis: gerak, amount: Number(amount), tx_date: tanggal, note }
+      body = { jenis: gerak, amount: Number(amount), tx_date: tanggal, note, non_kas: NONKAS_INVESTOR.has(category) }
     } else if (category === 'ambil_investor') {
       endpoint = `/investor/${investorId}/ambil`
       body = { pokok: Number(principal) || 0, bunga: Number(interest) || 0, tx_date: tanggal, note }
@@ -239,9 +252,9 @@ export default function FormTransaksi({
           </div>
         </div>
 
-        {formKelola && category === 'investor_baru' && (
+        {formKelola && (category === 'investor_baru' || category === 'catat_investor_lama') && (
           <div className="form-section">
-            <div className="section-title">Investor baru</div>
+            <div className="section-title">{category === 'investor_baru' ? 'Investor baru' : 'Investor lama (tanpa uang masuk)'}</div>
             <div className="form-grid">
               <div><label>Nama investor</label><input value={investorName} onChange={(e) => setInvestorName(e.target.value)} maxLength={100} required /></div>
               <div><label>Setoran awal (Rp)</label><input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} required /></div>
@@ -251,7 +264,7 @@ export default function FormTransaksi({
           </div>
         )}
 
-        {formKelola && category !== 'investor_baru' && (
+        {formKelola && category !== 'investor_baru' && category !== 'catat_investor_lama' && (
           <div className="form-section">
             <div className="section-title">Pengelolaan investor</div>
             <div className="form-grid">
@@ -370,6 +383,24 @@ export default function FormTransaksi({
 
         <button disabled={loading}>{loading ? <><Spinner />Menyimpan...</> : 'Simpan'}</button>
       </form>
+
+      {konfirmNonkas && (
+        <Popup
+          judul="Simpan sebagai catatan saja?"
+          labelKonfirmasi="Ya, simpan catatan"
+          onKonfirmasi={kirim}
+          onTutup={() => setKonfirmNonkas(false)}
+        >
+          <p><b>{labelKategori(category)}</b></p>
+          <p>
+            {category === 'catat_investor_lama' ? `Investor: ${investorName}` : `Investor: ${investorDipilih?.name || '-'}`}
+            <br />Nominal: Rp {Number(amount || 0).toLocaleString('id-ID')}
+            <br />Tanggal: {tanggal}
+            {category === 'catat_investor_lama' && <><br />Bunga: {ratePercent}% per bulan</>}
+          </p>
+          <p className="muted">Kas: <b>tidak dicatat</b>. Saldo kas back office tidak berubah.</p>
+        </Popup>
+      )}
 
       {investorDetail !== undefined && (
         <DetailInvestor

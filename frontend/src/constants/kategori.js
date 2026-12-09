@@ -29,6 +29,8 @@ export const KATEGORI = {
         ['kembali_cabang', 'Barang kembali cabang'],
       ],
       nonkas: [
+        ['catat_investor_lama', 'Catat investor lama tanpa uang masuk'],
+        ['catat_setor_investor', 'Catat setoran investor tanpa uang masuk'],
         ['catat_hutang', 'Catat hutang tanpa uang masuk'],
         ['batalkan_hutang', 'Batalkan catatan hutang'],
       ],
