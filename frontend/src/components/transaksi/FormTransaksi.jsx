@@ -236,9 +236,10 @@ export default function FormTransaksi({
                   if (kasBackOffice && (KATEGORI_INVESTOR.has(value) || KATEGORI_HUTANG.has(value))) muatRelasi()
                 }}
               >
-                {kategoriTampil.map(([k, l]) => (
-                  <option key={k} value={k}>{l}</option>
-                ))}
+                {[...new Set(kategoriTampil.map(([, , g]) => g || ''))].map((g) => {
+                  const isi = kategoriTampil.filter(([, , grup]) => (grup || '') === g).map(([k, l]) => <option key={k} value={k}>{l}</option>)
+                  return g ? <optgroup key={g} label={g}>{isi}</optgroup> : isi
+                })}
               </select>
             </div>
 
@@ -395,7 +396,7 @@ export default function FormTransaksi({
           onKonfirmasi={kirim}
           onTutup={() => setKonfirmNonkas(false)}
         >
-          <p><b>{labelKategori(category)}</b></p>
+          <p><b>Aksi tanpa kas: {labelKategori(category)}</b></p>
           <p>
             {category === 'catat_investor_lama' ? `Investor: ${investorName}` : `Investor: ${investorDipilih?.name || '-'}`}
             <br />Nominal: Rp {Number(amount || 0).toLocaleString('id-ID')}
