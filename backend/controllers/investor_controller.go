@@ -392,11 +392,6 @@ func InvestorGerak(db *sql.DB) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "nominal harus lebih dari 0 (rupiah bulat)"})
 			return
 		}
-		// tarik pokok dan bayar bunga adalah uang keluar nyata, jadi selalu masuk kas
-		if req.NonKas && req.Jenis != services.GerakSetor {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "hanya setoran yang boleh dicatat tanpa kas"})
-			return
-		}
 		tglStr, ok := utils.ParseTanggal(c, req.TxDate)
 		if !ok {
 			return

@@ -31,6 +31,8 @@ export const KATEGORI = {
       nonkas: [
         ['catat_investor_lama', 'Catat investor lama tanpa uang masuk'],
         ['catat_setor_investor', 'Catat setoran investor tanpa uang masuk'],
+        ['catat_bunga_investor', 'Catat pembayaran bunga investor tanpa uang keluar'],
+        ['catat_tarik_pokok_investor', 'Catat penarikan pokok investor tanpa uang keluar'],
         ['catat_hutang', 'Catat hutang tanpa uang masuk'],
         ['batalkan_hutang', 'Batalkan catatan hutang'],
       ],

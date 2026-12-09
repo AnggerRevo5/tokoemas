@@ -17,7 +17,7 @@ type InvestorGerakReq struct {
 	Amount int64  `json:"amount" binding:"lte=1000000000000"`
 	TxDate string `json:"tx_date" binding:"max=10"`
 	Note   string `json:"note" binding:"max=200"`
-	NonKas bool   `json:"non_kas"` // hanya untuk setor: dicatat tanpa kas
+	NonKas bool   `json:"non_kas"` // dicatat saja, tidak membuat transaksi kas
 }
 
 // InvestorAmbilReq adalah payload JSON untuk InvestorAmbil: pokok dan bunga yang diambil sekaligus.

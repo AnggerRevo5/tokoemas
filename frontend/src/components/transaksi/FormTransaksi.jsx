@@ -16,9 +16,11 @@ const KATEGORI_INVESTOR = new Set([
   'ambil_investor',
   'catat_investor_lama',
   'catat_setor_investor',
+  'catat_bunga_investor',
+  'catat_tarik_pokok_investor',
 ])
 // investor lama: hanya dicatat, tidak membuat transaksi kas
-const NONKAS_INVESTOR = new Set(['catat_investor_lama', 'catat_setor_investor'])
+const NONKAS_INVESTOR = new Set(['catat_investor_lama', 'catat_setor_investor', 'catat_bunga_investor', 'catat_tarik_pokok_investor'])
 const KATEGORI_HUTANG = new Set(['terima_pinjaman', 'catat_hutang', 'batalkan_hutang', 'bayar_hutang'])
 
 // Form input kas atau stok emas. Lokasi (locId) dipegang halaman karena dipakai juga oleh riwayat.
@@ -131,11 +133,13 @@ export default function FormTransaksi({
     } else if (category === 'investor_baru' || category === 'catat_investor_lama') {
       endpoint = '/investor'
       body = { name: investorName, amount: Number(amount), rate_percent: Number(ratePercent), start_date: tanggal, note, non_kas: NONKAS_INVESTOR.has(category) }
-    } else if (['setor_investor', 'catat_setor_investor', 'tarik_pokok_investor', 'bayar_bunga_investor'].includes(category)) {
+    } else if (['setor_investor', 'catat_setor_investor', 'tarik_pokok_investor', 'catat_tarik_pokok_investor', 'bayar_bunga_investor', 'catat_bunga_investor'].includes(category)) {
       endpoint = `/investor/${investorId}/gerak`
       const gerak = {
         setor_investor: 'setor',
         catat_setor_investor: 'setor',
+        catat_tarik_pokok_investor: 'tarik_pokok',
+        catat_bunga_investor: 'bayar_bunga',
         tarik_pokok_investor: 'tarik_pokok',
         bayar_bunga_investor: 'bayar_bunga',
       }[category]
@@ -284,7 +288,7 @@ export default function FormTransaksi({
                 <div>
                   <label>Nominal (Rp)</label>
                   <input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-                  {category === 'bayar_bunga_investor' && investorDipilih && <div className="muted">Bunga belum dibayar Rp {investorDipilih.bunga_belum.toLocaleString('id-ID')}</div>}
+                  {(category === 'bayar_bunga_investor' || category === 'catat_bunga_investor') && investorDipilih && <div className="muted">Bunga belum dibayar Rp {investorDipilih.bunga_belum.toLocaleString('id-ID')}</div>}
                 </div>
               )}
               <div>
