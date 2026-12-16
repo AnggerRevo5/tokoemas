@@ -9,7 +9,7 @@ import (
 
 func TestKelasKadar(t *testing.T) {
 	cases := map[string]string{
-		"8K": "muda", "16K": "muda", "17K": "tua", "18K": "tua", "24K": "tua", "18k": "tua",
+		"8K": "muda", "12K": "muda", "13K": "tua", "17K": "tua", "18K": "tua", "24K": "tua", "18k": "tua",
 		"925": "lain", "999": "lain", "": "lain", "K": "lain", "XK": "lain",
 	}
 	for in, want := range cases {

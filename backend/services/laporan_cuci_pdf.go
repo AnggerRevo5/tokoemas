@@ -12,7 +12,7 @@ import (
 
 // BatasKadarTua: kadar mulai tua (K). Kadar di bawahnya dihitung kadar muda di rincian laporan cuci.
 // Ubah angka ini bila batas kadar muda/tua di toko berbeda.
-const BatasKadarTua = 17
+const BatasKadarTua = 13
 
 // BarisLaporanCuci: satu barang di laporan cuci.
 type BarisLaporanCuci struct {
@@ -152,27 +152,34 @@ func BuatPDFLaporanCuci(halaman []HalamanLaporanCuci, user string) *fpdf.Fpdf {
 			}
 		}
 
-		baris := func(label string, n int, g float64, tebal bool) {
+		baris := func(label, kadar string, n int, g float64, tebal bool) {
 			if pdf.GetY()+tinggi > 297-15 {
 				pdf.AddPage()
 			}
 			y := pdf.GetY()
-			gaya := ""
+			gaya := "I" // rincian: miring supaya terlihat turunan dari TOTAL
 			if tebal {
 				gaya = "B"
 			}
 			sel(x0, y, kol[0], tinggi, label, "L", gaya, tebal)
 			sel(x0+kol[0], y, kol[1], tinggi, strconv.Itoa(n), "C", gaya, tebal)
-			sel(x0+kol[0]+kol[1], y, kol[2], tinggi, "", "C", gaya, tebal)
+			sel(x0+kol[0]+kol[1], y, kol[2], tinggi, kadar, "C", gaya, tebal)
 			sel(x0+kol[0]+kol[1]+kol[2], y, kol[3], tinggi, teksGram(g), "R", gaya, tebal)
 			pdf.SetXY(x0, y+tinggi)
 		}
-		pdf.Ln(2)
-		baris("TOTAL (semua barang / semua berat)", jumlah, berat, true)
-		baris("Rincian - TOTAL KADAR MUDA (di bawah "+strconv.Itoa(BatasKadarTua)+"K)", nMuda, bMuda, false)
-		baris("Rincian - KADAR TUA ("+strconv.Itoa(BatasKadarTua)+"K ke atas)", nTua, bTua, false)
+		pdf.Ln(3)
+		baris("TOTAL (semua barang / semua berat)", "", jumlah, berat, true)
+		batasMuda := strconv.Itoa(BatasKadarTua - 1)
+		batasTua := strconv.Itoa(BatasKadarTua)
+		// baris bernilai nol disembunyikan agar ringkasan tidak ramai
+		if nMuda > 0 {
+			baris("    Kadar muda", "<= "+batasMuda+"K", nMuda, bMuda, false)
+		}
+		if nTua > 0 {
+			baris("    Kadar tua", ">= "+batasTua+"K", nTua, bTua, false)
+		}
 		if nLain > 0 {
-			baris("Rincian - KADAR LAIN (perak / tanpa K)", nLain, bLain, false)
+			baris("    Kadar lain (perak / tanpa K)", "", nLain, bLain, false)
 		}
 	}
 	return pdf
